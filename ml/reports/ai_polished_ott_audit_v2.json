@@ -1,0 +1,269 @@
+{
+  "dataset_path": "C:\\fake-review-detector\\data\\processed\\ai_polished_ott.csv",
+  "shape": [
+    200,
+    6
+  ],
+  "columns": [
+    "source_row_id",
+    "cv_fold",
+    "original_deception_label",
+    "text",
+    "is_synthetic",
+    "generator"
+  ],
+  "null_counts": {
+    "source_row_id": 0,
+    "cv_fold": 0,
+    "original_deception_label": 0,
+    "text": 0,
+    "is_synthetic": 0,
+    "generator": 0
+  },
+  "unique_source_row_ids": 200,
+  "stratified_crosstab": {
+    "fold_0": {
+      "deceptive": 20,
+      "genuine": 20
+    },
+    "fold_1": {
+      "deceptive": 20,
+      "genuine": 20
+    },
+    "fold_2": {
+      "deceptive": 20,
+      "genuine": 20
+    },
+    "fold_3": {
+      "deceptive": 20,
+      "genuine": 20
+    },
+    "fold_4": {
+      "deceptive": 20,
+      "genuine": 20
+    }
+  },
+  "artifact_checks": {
+    "html_br_count": 0,
+    "html_tag_count": 0,
+    "chat_preamble_count": 0,
+    "exact_unchanged_count": 0,
+    "blank_text_count": 0
+  },
+  "overall_metrics": {
+    "char_ratio": {
+      "mean": 0.8486,
+      "median": 0.8399,
+      "std": 0.1743,
+      "min": 0.2446,
+      "p10": 0.6406,
+      "p90": 1.0603,
+      "max": 1.2684
+    },
+    "word_ratio": {
+      "mean": 0.778,
+      "median": 0.7691,
+      "std": 0.182,
+      "min": 0.2096,
+      "p10": 0.5661,
+      "p90": 1.0,
+      "max": 1.4103
+    },
+    "unigram_jaccard": {
+      "mean": 0.288,
+      "median": 0.2857,
+      "std": 0.056,
+      "min": 0.1529,
+      "p10": 0.2182,
+      "p90": 0.3608,
+      "max": 0.4713
+    },
+    "orig_mean_words": 151.63,
+    "rew_mean_words": 108.48
+  },
+  "by_deception_label": {
+    "deceptive": {
+      "count": 100,
+      "char_ratio": {
+        "mean": 0.837,
+        "median": 0.8399,
+        "std": 0.1461,
+        "min": 0.5346,
+        "p10": 0.6585,
+        "p90": 0.9834,
+        "max": 1.2295
+      },
+      "word_ratio": {
+        "mean": 0.7684,
+        "median": 0.7581,
+        "std": 0.1503,
+        "min": 0.4717,
+        "p10": 0.5919,
+        "p90": 0.9515,
+        "max": 1.2105
+      },
+      "unigram_jaccard": {
+        "mean": 0.2787,
+        "median": 0.2781,
+        "std": 0.0527,
+        "min": 0.1529,
+        "p10": 0.2182,
+        "p90": 0.3401,
+        "max": 0.3908
+      },
+      "orig_mean_words": 154.03,
+      "rew_mean_words": 109.99
+    },
+    "genuine": {
+      "count": 100,
+      "char_ratio": {
+        "mean": 0.8603,
+        "median": 0.8438,
+        "std": 0.1986,
+        "min": 0.2446,
+        "p10": 0.627,
+        "p90": 1.1218,
+        "max": 1.2684
+      },
+      "word_ratio": {
+        "mean": 0.7877,
+        "median": 0.7853,
+        "std": 0.2092,
+        "min": 0.2096,
+        "p10": 0.545,
+        "p90": 1.0332,
+        "max": 1.4103
+      },
+      "unigram_jaccard": {
+        "mean": 0.2973,
+        "median": 0.2941,
+        "std": 0.0579,
+        "min": 0.192,
+        "p10": 0.2191,
+        "p90": 0.3727,
+        "max": 0.4713
+      },
+      "orig_mean_words": 149.23,
+      "rew_mean_words": 106.98
+    }
+  },
+  "skeptic_surface_homogenization_check": {
+    "word_count": {
+      "original": {
+        "deceptive_mean": 154.03,
+        "genuine_mean": 149.23,
+        "deceptive_minus_genuine": 4.8
+      },
+      "rewritten": {
+        "deceptive_mean": 109.99,
+        "genuine_mean": 106.98,
+        "deceptive_minus_genuine": 3.01
+      }
+    },
+    "type_token_ratio": {
+      "original": {
+        "deceptive_mean": 0.6613,
+        "genuine_mean": 0.6703,
+        "deceptive_minus_genuine": -0.009
+      },
+      "rewritten": {
+        "deceptive_mean": 0.8085,
+        "genuine_mean": 0.8213,
+        "deceptive_minus_genuine": -0.0128
+      }
+    },
+    "avg_word_length": {
+      "original": {
+        "deceptive_mean": 4.2967,
+        "genuine_mean": 4.2369,
+        "deceptive_minus_genuine": 0.0598
+      },
+      "rewritten": {
+        "deceptive_mean": 4.7761,
+        "genuine_mean": 4.7771,
+        "deceptive_minus_genuine": -0.001
+      }
+    },
+    "sentence_length_std": {
+      "original": {
+        "deceptive_mean": 7.5212,
+        "genuine_mean": 7.801,
+        "deceptive_minus_genuine": -0.2797
+      },
+      "rewritten": {
+        "deceptive_mean": 8.3115,
+        "genuine_mean": 9.8426,
+        "deceptive_minus_genuine": -1.5311
+      }
+    },
+    "punctuation_density": {
+      "original": {
+        "deceptive_mean": 0.0233,
+        "genuine_mean": 0.0299,
+        "deceptive_minus_genuine": -0.0066
+      },
+      "rewritten": {
+        "deceptive_mean": 0.0266,
+        "genuine_mean": 0.0296,
+        "deceptive_minus_genuine": -0.003
+      }
+    }
+  },
+  "examples_5": [
+    {
+      "source_row_id": "ott_503",
+      "cv_fold": 0,
+      "original_deception_label": "deceptive",
+      "orig_words": 90,
+      "rew_words": 65,
+      "word_ratio": 0.7222,
+      "unigram_jaccard": 0.2737,
+      "original_text": "I enjoyed a pleasant 2 night stay at the Millennium Knickerbocker Hotel in Chicago, Il. The hotel was beautiful, inside and out. I felt as if I was a celebrity staying there. The staff was especially kind and very professional. My husband and I have never felt more comfortable. I was very pleased that they had transportation for us, since we flew in to Chicago for our anniversary. The Shedd Aquarium package was an excellent bonus. I highly recommend this hotel to everyone that's going to be visiting Chicago!",
+      "rewritten_text": "My husband and I spent two wonderful nights at Chicago's Millennium Knickerbocker Hotel for our anniversary. Both the exterior and interior looked gorgeous, and the gracious, polished staff treated us like VIPs—we've never felt more at ease. Having airport transportation arranged after our flight and getting the Shedd Aquarium package were thoughtful touches. Anyone heading to Chicago should strongly consider staying here."
+    },
+    {
+      "source_row_id": "ott_849",
+      "cv_fold": 1,
+      "original_deception_label": "genuine",
+      "orig_words": 92,
+      "rew_words": 53,
+      "word_ratio": 0.5761,
+      "unigram_jaccard": 0.2,
+      "original_text": "This hotel has a great location, and very friendly staff. However, the physical condition of the property has certainly fallen behind the competition. I use to be a regular at this hotel . . . but have not been back for 15 years. Rooms have not been well maintained (old carpets frayed at doors), wall paper peeling off of the walls, TV's from the 80's. There is currently construction going on in the lobby area, making it impossible to get to the restaurant without leaving the hotel and walking to an outside door.",
+      "rewritten_text": "While this hotel still boasts a strong location and warm staff, its upkeep has noticeably slipped behind competitors since I used to stay regularly 15 years ago—frayed carpet near doorways, peeling wallpaper, and 1980s TVs stand out, plus lobby construction currently forces guests outdoors to enter the restaurant through a street door."
+    },
+    {
+      "source_row_id": "ott_561",
+      "cv_fold": 2,
+      "original_deception_label": "deceptive",
+      "orig_words": 92,
+      "rew_words": 97,
+      "word_ratio": 1.0543,
+      "unigram_jaccard": 0.2195,
+      "original_text": "Great Hotel! The staff is friendly, corteous, and professional. They made me feel like I was a returning guest which I was not (but I will be!). The rooms were very clean and I slept well in the comfy bed. They have a complimentary workout deal with the nearby healthclub that I took advantage of several times since it was to cold to run outside. My only issue was the battery for the TV remote died. However, a call to the front desk remedied that situation in about 2 minutes! 5 stars!!!",
+      "rewritten_text": "Fantastic hotel! Every staff member came across as warm, polite, and professional, welcoming me like a loyal regular even though it was my first visit—though I definitely plan to come back. The room was immaculate, and the bed was cozy enough for great sleep. Because it was too chilly to jog outdoors, I made frequent use of their free pass to an adjacent health club. The sole hiccup was a dead battery in the television remote, and after one quick call to the front desk, they had it sorted out within two minutes. Easily five stars!"
+    },
+    {
+      "source_row_id": "ott_19",
+      "cv_fold": 3,
+      "original_deception_label": "genuine",
+      "orig_words": 88,
+      "rew_words": 84,
+      "word_ratio": 0.9545,
+      "unigram_jaccard": 0.2692,
+      "original_text": "Got a good deal on a weekend pacage in this Hotel and have to say it is the nicest stay I have had in more than a dozen business trips to Chicago. All rooms are Suites, staff is friendly and professional, Restaurant is out of this world and all the extras like a great health club, turn down service, complimentary morning beverages delivered to room and on and on. Room was very clean and every need was attended to without feeling intruded on. Will definately stay here again.",
+      "rewritten_text": "I scored a great rate on a weekend package here, and across more than a dozen Chicago work trips, this stands as my best hotel stay yet. Every room is a suite, the team is polished and welcoming, the on-site dining is phenomenal, and the thoughtful extras keep coming—an impressive fitness center, evening turndown service, free morning drinks brought right to your door, and more. Everything was immaculate, and the staff anticipated every need without ever hovering. I will certainly be back."
+    },
+    {
+      "source_row_id": "ott_490",
+      "cv_fold": 4,
+      "original_deception_label": "deceptive",
+      "orig_words": 77,
+      "rew_words": 76,
+      "word_ratio": 0.987,
+      "unigram_jaccard": 0.1649,
+      "original_text": "From the moment I walked in I was impressed. The staff was very courteous and knowledgeable and the atmosphere was welcoming. The hotel was spacious and glamorous without looking overindulgent. My room was very nice and comfortable with a beautiful view and all everything I would need was in my kitchen. I found the pool and gym to be fantastic and I could truly relax during my stay. I will definitely book another stay at this hotel.",
+      "rewritten_text": "I came away impressed the second I stepped through the doors. Every employee I spoke with was gracious and well-informed, creating a warm ambiance across a hotel that manages to look roomy and upscale without tipping into excess. My accommodation felt cozy yet refined, paired with a lovely outlook and a kitchen stocked with everything I could want. With an outstanding pool and fitness area helping me genuinely unwind, I'll definitely reserve here again."
+    }
+  ]
+}
