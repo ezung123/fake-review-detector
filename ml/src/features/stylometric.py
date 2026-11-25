@@ -25,14 +25,17 @@ class StylometricExtractor(BaseEstimator, TransformerMixin):
       6. perplexity (optional): GPT-2 perplexity merged from perplexity.csv if present
     """
     def __init__(self, perplexity_path: str | Path | None = None):
-        self.perplexity_path = Path(perplexity_path) if perplexity_path else Path("data/processed/perplexity.csv")
+        self.perplexity_path = perplexity_path
         self.perplexity_map: dict[str, float] | None = None
         self._feature_names = list(FEATURE_NAMES)
         
     def fit(self, X, y=None):
-        if self.perplexity_path.is_file():
+        ppl_path = Path(self.perplexity_path) if self.perplexity_path else Path("data/processed/perplexity.csv")
+        self.perplexity_map = None
+        self._feature_names = list(FEATURE_NAMES)
+        if ppl_path.is_file():
             try:
-                p_df = pd.read_csv(self.perplexity_path)
+                p_df = pd.read_csv(ppl_path)
                 if "row_id" in p_df.columns and "perplexity" in p_df.columns:
                     self.perplexity_map = dict(zip(p_df["row_id"].astype(str), p_df["perplexity"].astype(float)))
                     if "perplexity" not in self._feature_names:
