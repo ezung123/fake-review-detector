@@ -31,6 +31,11 @@ share/python-wheels/
 api/models/*
 !api/models/.gitkeep
 !api/models/*.json
+api/models/authorship_distilbert_v2/
+*.safetensors
+*.bin
+*.pt
+*.joblib
 
 # Raw and processed datasets (keep .gitkeep)
 data/raw/*

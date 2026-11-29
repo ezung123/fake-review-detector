@@ -1,0 +1,141 @@
+{
+  "model_id": "distilbert-base-uncased",
+  "task": "authorship_classification_human_vs_ai",
+  "winning_regime": "full_train",
+  "selection_criterion": "val.csv macro_f1",
+  "val_macro_f1": 0.971296679884003,
+  "threshold": 0.5,
+  "max_length": 256,
+  "seed": 42,
+  "cleaning_applied": true,
+  "labels": {
+    "0": "human",
+    "1": "ai"
+  },
+  "regime_comparison": {
+    "full_train": {
+      "regime": "full_train",
+      "train_rows": 34531,
+      "train_source_counts": {
+        "salminen": 32324,
+        "raid": 2207
+      },
+      "train_runtime_sec": 4667.279160499573,
+      "peak_vram_gb": 2.486649856,
+      "best_metric_val_macro_f1": 0.971296679884003,
+      "val_accuracy": 0.9713631156930126,
+      "val_roc_auc": 0.997552718676123,
+      "val_loss": 0.10855855792760849,
+      "train_loss": 0.15510320280805046,
+      "epoch_eval_history": [
+        {
+          "eval_loss": 0.09607028216123581,
+          "eval_accuracy": 0.96815578465063,
+          "eval_macro_f1": 0.9680887908284891,
+          "eval_roc_auc": 0.9965801943787759,
+          "eval_runtime": 72.6623,
+          "eval_samples_per_second": 60.072,
+          "eval_steps_per_second": 1.885,
+          "epoch": 1.0,
+          "step": 1080
+        },
+        {
+          "eval_loss": 0.10855855792760849,
+          "eval_accuracy": 0.9713631156930126,
+          "eval_macro_f1": 0.971296679884003,
+          "eval_roc_auc": 0.997552718676123,
+          "eval_runtime": 72.4202,
+          "eval_samples_per_second": 60.273,
+          "eval_steps_per_second": 1.892,
+          "epoch": 2.0,
+          "step": 2160
+        },
+        {
+          "eval_loss": 0.14859867095947266,
+          "eval_accuracy": 0.9686139747995418,
+          "eval_macro_f1": 0.9685325796370343,
+          "eval_roc_auc": 0.9973237719989493,
+          "eval_runtime": 72.3736,
+          "eval_samples_per_second": 60.312,
+          "eval_steps_per_second": 1.893,
+          "epoch": 3.0,
+          "step": 3240
+        },
+        {
+          "eval_loss": 0.10855855792760849,
+          "eval_accuracy": 0.9713631156930126,
+          "eval_macro_f1": 0.971296679884003,
+          "eval_roc_auc": 0.997552718676123,
+          "eval_runtime": 72.3343,
+          "eval_samples_per_second": 60.345,
+          "eval_steps_per_second": 1.894,
+          "epoch": 3.0,
+          "step": 3240
+        }
+      ]
+    },
+    "balanced_salminen_4k": {
+      "regime": "balanced_salminen_4k",
+      "train_rows": 10207,
+      "train_source_counts": {
+        "salminen": 8000,
+        "raid": 2207
+      },
+      "train_runtime_sec": 1636.6821699142456,
+      "peak_vram_gb": 2.485602304,
+      "best_metric_val_macro_f1": 0.9556483266534739,
+      "val_accuracy": 0.9557846506300115,
+      "val_roc_auc": 0.9946535329655897,
+      "val_loss": 0.12684598565101624,
+      "train_loss": 0.275225193398375,
+      "epoch_eval_history": [
+        {
+          "eval_loss": 0.3474666476249695,
+          "eval_accuracy": 0.8668957617411226,
+          "eval_macro_f1": 0.8636644476688912,
+          "eval_roc_auc": 0.9887458891515629,
+          "eval_runtime": 72.3226,
+          "eval_samples_per_second": 60.355,
+          "eval_steps_per_second": 1.894,
+          "epoch": 1.0,
+          "step": 319
+        },
+        {
+          "eval_loss": 0.12684598565101624,
+          "eval_accuracy": 0.9557846506300115,
+          "eval_macro_f1": 0.9556483266534739,
+          "eval_roc_auc": 0.9946535329655897,
+          "eval_runtime": 73.6027,
+          "eval_samples_per_second": 59.305,
+          "eval_steps_per_second": 1.861,
+          "epoch": 2.0,
+          "step": 638
+        },
+        {
+          "eval_loss": 0.15370237827301025,
+          "eval_accuracy": 0.9555555555555556,
+          "eval_macro_f1": 0.9554263606695441,
+          "eval_roc_auc": 0.9946246388232205,
+          "eval_runtime": 72.4528,
+          "eval_samples_per_second": 60.246,
+          "eval_steps_per_second": 1.891,
+          "epoch": 3.0,
+          "step": 957
+        },
+        {
+          "eval_loss": 0.12684598565101624,
+          "eval_accuracy": 0.9557846506300115,
+          "eval_macro_f1": 0.9556483266534739,
+          "eval_roc_auc": 0.9946535329655897,
+          "eval_runtime": 72.474,
+          "eval_samples_per_second": 60.228,
+          "eval_steps_per_second": 1.89,
+          "epoch": 3.0,
+          "step": 957
+        }
+      ]
+    }
+  },
+  "model_dir": "C:\\fake-review-detector\\api\\models\\authorship_distilbert_v2",
+  "timestamp": "2026-11-29T22:44:50.937139"
+}
