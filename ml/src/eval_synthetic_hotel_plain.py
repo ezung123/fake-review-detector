@@ -1,6 +1,9 @@
 import json
+import os
 from datetime import datetime
 from pathlib import Path
+
+os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parents[2] / ".hf_cache"))
 
 import joblib
 import numpy as np
@@ -24,11 +27,13 @@ OUT_PATH = ROOT / "ml" / "reports" / "synthetic_hotel_plain_eval_v2.json"
 
 def compute_gpt2_perplexity(texts: list[str], device: torch.device, batch_size: int = 32) -> pd.DataFrame:
     """Exact GPT-2 small perplexity logic from ml/notebooks/perplexity.ipynb."""
-    tok = GPT2TokenizerFast.from_pretrained("gpt2", local_files_only=True)
+    local_gpt2 = ROOT / ".hf_cache" / "gpt2"
+    gpt2_id = str(local_gpt2) if local_gpt2.is_dir() else "gpt2"
+    tok = GPT2TokenizerFast.from_pretrained(gpt2_id)
     tok.pad_token = tok.eos_token
     tok.padding_side = "right"
 
-    model = GPT2LMHeadModel.from_pretrained("gpt2", local_files_only=True).to(device)
+    model = GPT2LMHeadModel.from_pretrained(gpt2_id).to(device)
     model.eval()
 
     mean_lps, ppls, std_lps = [], [], []
@@ -121,3 +126,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

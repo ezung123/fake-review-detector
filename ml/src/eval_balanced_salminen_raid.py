@@ -1,8 +1,11 @@
 import inspect
 import json
+import os
 import random
 import tempfile
 from pathlib import Path
+
+os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parents[2] / ".hf_cache"))
 
 import numpy as np
 import pandas as pd
@@ -110,7 +113,9 @@ def main():
     train_balanced = pd.concat([sal_h, sal_a, raid_train], ignore_index=True).sample(frac=1.0, random_state=SEED)
     print(f"train_balanced N={len(train_balanced)} (salminen=8000, raid={len(raid_train)})")
 
-    tokenizer = DistilBertTokenizerFast.from_pretrained("distilbert-base-uncased")
+    local_db = ROOT / ".hf_cache" / "distilbert-base-uncased"
+    db_id = str(local_db) if local_db.is_dir() else "distilbert-base-uncased"
+    tokenizer = DistilBertTokenizerFast.from_pretrained(db_id)
     tr_enc = tokenizer(train_balanced["text_clean"].tolist(), truncation=True, max_length=256)
     va_enc = tokenizer(val_df["text_clean"].tolist(), truncation=True, max_length=256)
 
@@ -160,7 +165,7 @@ def main():
         else:
             kwargs["evaluation_strategy"] = "epoch"
 
-        model = DistilBertForSequenceClassification.from_pretrained("distilbert-base-uncased", num_labels=2)
+        model = DistilBertForSequenceClassification.from_pretrained(db_id, num_labels=2)
         trainer_kwargs = {
             "model": model,
             "args": TrainingArguments(**kwargs),
@@ -225,3 +230,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

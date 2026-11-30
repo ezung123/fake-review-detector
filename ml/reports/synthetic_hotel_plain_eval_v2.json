@@ -1,8 +1,14 @@
 {
-  "timestamp": "2026-11-30T18:16:00",
+  "timestamp": "2026-11-30T18:51:39.649695",
   "dataset": "data/processed/synthetic_hotel_plain.csv",
   "n": 100,
   "prompt_style": "Write a hotel review",
+  "perplexity_summary": {
+    "mean_log_prob_mean": -4.021189706325531,
+    "perplexity_mean": 59.888830062646115,
+    "perplexity_median": 56.956683464629435,
+    "std_log_prob_mean": 3.053488264083862
+  },
   "distilbert_full_train": {
     "n": 100,
     "predicted_ai_count": 2,
@@ -11,7 +17,10 @@
     "median_prob_ai": 0.00042703255894593894
   },
   "tfidf_plus_ppl_svc": {
-    "status": "blocked_offline",
-    "reason": "Base gpt2 weights not cached in C:\\Users\\Zaren\\.cache\\huggingface\\hub and sandbox has no network access (BypassSandbox python failed with _ctypes DLL load error)."
+    "n": 100,
+    "predicted_ai_count": 9,
+    "predicted_ai_pct": 9.0,
+    "mean_prob_ai": 0.1751203551748243,
+    "median_prob_ai": 0.11942926255030663
   }
 }

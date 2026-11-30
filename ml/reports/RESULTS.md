@@ -48,12 +48,21 @@ Shared preprocessing (`clean_text()` from `ml/src/data/cleaning.py`) was applied
 | `tfidf_lr balanced_4k` | v2 | 0.9136 | 0.8072 | — | — | — | — |
 | `stylometric_plus_ppl_lr` | v2 + GPT-2 PPL | 0.8510 [0.8399, 0.8609] | 0.7780 [0.7286, 0.8244] | 8.50% | — | — | 16.10% |
 | `tfidf_plus_ppl_lr` | v2 + GPT-2 PPL | 0.9564 [0.9502, 0.9629] | 0.8429 [0.7999, 0.8838] | — | — | — | — |
-| `tfidf_plus_ppl_svc` | v2 + GPT-2 PPL | 0.9569 [0.9508, 0.9631] | 0.8462 [0.8045, 0.8875] | 1.00% | — | *Blocked offline* | 0.94% |
-| `DistilBERT balanced_4k` | v2 (`val.csv` F1=0.9556) | — | *Pending offline cache* | — | — | — | — |
+| `tfidf_plus_ppl_svc` | v2 + GPT-2 PPL | 0.9569 [0.9508, 0.9631] | 0.8462 [0.8045, 0.8875] | 1.00% | — | 9.00% (9/100) | 0.94% |
+| `DistilBERT balanced_4k` | v2 (`val.csv` F1=0.9556) | — | 0.8717 | — | — | — | — |
 | **`DistilBERT full_train`** | **v2 (`val.csv` F1=0.9713)** | **0.9767 [0.9720, 0.9814]** | **0.8833 [0.8423, 0.9182]** | **0.00% (0/200)** | **0.00% (0/200)** | **2.00% (2/100)** | **2.07% (33/1,596)** |
 
 > **Perplexity Improvement Significance (`perplexity_augmented_v2.json`):** Adding GPT-2 perplexity (`mean_log_prob`, `perplexity`, `std_log_prob`) produced statistically significant improvements outside the baseline 95% bootstrap CIs across all tested pairs: `stylometric_lr` -> `stylometric_plus_ppl_lr` (`+0.1462` Salminen, `+0.4466` RAID), `tfidf_lr` -> `tfidf_plus_ppl_lr` (`+0.0218` Salminen, `+0.0736` RAID), and `tfidf_svc` -> `tfidf_plus_ppl_svc` (`+0.0205` Salminen, `+0.0469` RAID).  
-> **Plain-Prompt Hotel Control (`synthetic_hotel_plain_eval_v2.json`):** `DistilBERT full_train` predicted `2 / 100` (`2.0%` AI recall, mean `P(AI) = 0.0282`, median `P(AI) = 0.0004`). `tfidf_plus_ppl_svc` on `synthetic_hotel_plain.csv` and `balanced_salminen_4k` RAID val/test breakdown could not be executed in the offline environment because base `gpt2` and `distilbert-base-uncased` weights are not in `C:\Users\Zaren\.cache\huggingface\hub`.
+> **Plain-Prompt Hotel Control (`synthetic_hotel_plain_eval_v2.json`):** `DistilBERT full_train` predicted `2 / 100` (`2.0%` AI recall, mean `P(AI) = 0.0282`, median `P(AI) = 0.0004`); `tfidf_plus_ppl_svc` predicted `9 / 100` (`9.0%` AI recall, mean `P(AI) = 0.1751`, median `P(AI) = 0.1194`; GPT-2 mean perplexity `59.89`, median `56.96`).
+
+#### DistilBERT Regime Comparison on RAID (`authorship_distilbert_v2.json`)
+
+| Regime | Split (`N`) | Accuracy | Macro F1 | ROC-AUC | Human F1 (`0`) | AI F1 (`1`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`full_train`** | `val_raid` (`325`) | **0.9323** | **0.9155** | **0.9819** | 0.8778 | 0.9532 |
+| `balanced_salminen_4k` | `val_raid` (`325`) | 0.9169 | 0.8944 | 0.9771 | 0.8457 | 0.9432 |
+| **`full_train`** | `test_raid` (`297`) | **0.9024** | **0.8833** | **0.9644** | 0.8362 | 0.9305 |
+| `balanced_salminen_4k` | `test_raid` (`297`) | 0.8923 | 0.8717 | 0.9640 | 0.8202 | 0.9231 |
 
 ### 3.2 Cross-Dataset Transfer (v2, `perplexity_augmented_v2.json`)
 
@@ -144,3 +153,4 @@ Evaluated using 5-fold out-of-fold predictions (`master_comparison_v2.json`):
 3. **Length & Surface-Style Confound in AI Rewrites (`ai_polished_ott_audit_v2.json`):** LLM rewrites compressed review length substantially (**`151.63 -> 108.48` mean words**, word ratio mean **`0.778`**, char ratio mean **`0.8486`**, unigram Jaccard mean **`0.288`**), introducing length and lexical homogenization confounds alongside semantic preservation.
 4. **Ott et al. Single-Domain & Source-Format Artifacts:** The deception corpus consists solely of 2011 Chicago hotel reviews (TripAdvisor genuine vs. AMT crowdworker deceptive), which introduces first-person narrative vs. spatial/numeric cues (`my`, `i`, `luxury` vs. `floor`, `location`, `2`, `4`), hotel entity leakage (mitigated but not eliminated by 30-term `[ENTITY]` masking), and 256-token truncation in DistilBERT.
 5. **Small RAID Test Sample Size & Wide Confidence Intervals:** After `source_id`-grouped splitting, `test.csv` contains only `n=297` RAID rows (including only 95 human reviews), yielding wide 95% bootstrap CIs (e.g., `[0.8423, 0.9182]` for DistilBERT `full_train` vs. `[0.8045, 0.8875]` for `tfidf_plus_ppl_svc`).
+

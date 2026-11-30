@@ -8,6 +8,7 @@ env/
 venv/
 .venv/
 .venv-gpu/
+.hf_cache/
 ENV/
 build/
 develop-eggs/
