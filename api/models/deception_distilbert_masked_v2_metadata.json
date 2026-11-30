@@ -1,0 +1,21 @@
+{
+  "model_id": "distilbert-base-uncased",
+  "task": "deception_classification_genuine_vs_deceptive",
+  "variant": "name_masked",
+  "entity_masking": true,
+  "cv_macro_f1_mean": 0.8819125098376703,
+  "cv_macro_f1_std": 0.014153327549873269,
+  "cv_roc_auc_mean": 0.9536294713050315,
+  "final_epochs": 3,
+  "cv_max_epochs": 4,
+  "threshold": 0.5,
+  "max_length": 256,
+  "seed": 42,
+  "cleaning_applied": true,
+  "labels": {
+    "0": "genuine",
+    "1": "deceptive"
+  },
+  "model_dir": "C:\\fake-review-detector\\api\\models\\deception_distilbert_masked_v2",
+  "timestamp": "2026-11-30T17:02:42.247739"
+}
