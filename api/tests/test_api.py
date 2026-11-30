@@ -11,6 +11,7 @@ from api.app.services.analyzer import (
     AI_DECEPTION_WARNING,
     REQUIRED_WARNINGS,
     _build_warnings,
+    _cached_authorship_inference,
     compute_linear_deception_attribution,
 )
 from api.app.services.combiner import VERDICT_DISPLAY_TEXT, combine_predictions
@@ -143,6 +144,25 @@ def test_deception_linear_attribution_parity_and_sign():
         expected_sign = 1 if (X[0, idx] * coefs[idx]) >= 0 else -1
         actual_sign = 1 if tok.weight >= 0 else -1
         assert actual_sign == expected_sign
+
+
+def test_length_based_occlusion_routing():
+    """Verify <=60 words routes directly to word occlusion and >60 words to sentence occlusion."""
+    short_text = "Great hotel stay. Clean room, helpful staff, and quiet nights near the park."
+    long_text = " ".join(
+        [
+            "We stayed at this Chicago hotel for three nights during a conference and had a decent time."
+        ]
+        * 5
+    )
+    assert len(clean_text(short_text).split()) <= 60
+    assert len(clean_text(long_text).split()) > 60
+
+    _cached_authorship_inference.cache_clear()
+    _, _, short_gran = _cached_authorship_inference(clean_text(short_text))
+    _, _, long_gran = _cached_authorship_inference(clean_text(long_text))
+    assert short_gran == "word"
+    assert long_gran == "sentence"
 
 
 def test_analyze_determinism():

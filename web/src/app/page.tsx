@@ -12,19 +12,29 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 const SAMPLE_REVIEWS = [
   {
-    label: "Sample 1: Genuine Human",
-    tag: "Authentic Nuance",
-    text: "We stayed for three nights during the marathon weekend. Room 402 had a nice view of the park, though the street noise was audible until about 11 PM. The water pressure in the shower was a bit weak and the elevator took forever during checkout, but the front desk clerk kindly helped us hail a taxi in the rain.",
+    label: "Example from held-out test data: Salminen (Human)",
+    tag: "Human",
+    text: "I caught a portion of this movie on TV and it made me curious. I found some time to kill and watched. I was pleasantly surprised to find a good story, good acting, and a bit of a surprise twist towards the end. There were some major production/ storyboard/ screenplay errors. Like when the units go to the field and the whole thing is cut short, it was a surprise, but the execution was forced and it seemed like a story rip-off. That part of the story/ screenplay cheapened the whole film and left me feeling empty, like something was missing. Overall a good film, just a couple of portions felt unfinished.",
   },
   {
-    label: "Sample 2: AI-Generated",
-    tag: "Synthetic Polish",
-    text: "Nestled in the vibrant heart of the city, this magnificent establishment stands as a true testament to world-class hospitality. From the breathtaking architectural design to the impeccably curated guest suites, every moment unfolds seamlessly. The culinary offerings delve into an exquisite tapestry of flavors. A quintessential experience for discerning travelers.",
+    label: "Example from held-out test data: Salminen (AI)",
+    tag: "AI",
+    text: "I love this town!! The characters are well written and you feel the love that each one has for each other. Great job! I look forward to reading the next one in the series!Wow! This is one of those books I can't wait for the next one to come out! I love a book that starts with the most emotional, and heartbreaking, moments. I've read all of the books in the series and I can't wait to see what happens next! I love how this book is different from the other books I have read. I'm not sure how I",
   },
   {
-    label: "Sample 3: Deceptive Human",
-    tag: "Superlative Spam",
-    text: "Absolutely the best hotel in the entire universe! The staff treated us like absolute royalty and gave us free champagne every single hour. Everything was pure perfection and flawless from start to finish. You must visit this heavenly place immediately, do not even consider any other hotel in this city!",
+    label: "Example from held-out test data: RAID (AI)",
+    tag: "AI",
+    text: "\"For lovers of old Hollywood and biopics alike, The Aviator is sure to be a treat. Director Martin Scorsese expertly captures the glamour and decadence of 1930s Tinseltown while also delving into the troubled mind of legendary filmmaker Howard Hughes. Leonardo DiCaprio gives another fantastic performance as both actor and producer in this stunning portrayal of one of cinema's most enigmatic figures.\"",
+  },
+  {
+    label: "Example from held-out test data: Ott (Truthful)",
+    tag: "Truthful",
+    text: "This is a wonderful hotel with all the amenities. Everyone was helpful. The breakfast buffet was wonderful. The bed was 'just like home'. We would definitely stay again. A nice touch was the water bottles left in our car for us to enjoy on our way home. It was little touches like this that make this hotel one of the best.",
+  },
+  {
+    label: "Example from held-out test data: Ott (Deceptive)",
+    tag: "Deceptive",
+    text: "The Hyatt Regency Chicago is one of the most beautiful hotels that I have ever stayed at. I stayed there for 3 days and two nights. My room had an amazing view and was clean and furnished beautifully. The staff was very kind and very helpful. The concierge staff was kind and helped me to find enjoyable things to do in Chicago. Overall, A beautiful hotel in a beautiful city.",
   },
 ];
 

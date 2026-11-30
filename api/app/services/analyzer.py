@@ -156,49 +156,18 @@ def _predict_distilbert_probs(texts: list[str], batch_size: int = 32) -> np.ndar
 @lru_cache(maxsize=256)
 def _cached_authorship_inference(
     cleaned_text: str,
-    max_occlusion_seconds: float = 5.0,
 ) -> tuple[float, tuple[tuple[str, float], ...], str]:
     """
-    Predict AI probability and compute batched word-level occlusion attributions.
-    Automatically falls back to sentence-level occlusion if word occlusion exceeds max_occlusion_seconds.
+    Predict AI probability and compute DistilBERT occlusion attributions routed by word count:
+    - len(cleaned_text.split()) > 60: sentence-level occlusion directly.
+    - len(cleaned_text.split()) <= 60: word-level occlusion directly.
     Positive weight indicates class 1 (AI); negative indicates class 0 (Human).
     """
-    t0 = time.perf_counter()
     base_prob = float(_predict_distilbert_probs([cleaned_text], batch_size=1)[0])
-
-    # Word-level occlusion: remove one word occurrence at a time in batches
     words = cleaned_text.split()
-    granularity = "word"
-    candidates: list[tuple[str, str]] = []
-    seen_tokens: set[str] = set()
-
-    for idx, raw_tok in enumerate(words):
-        norm_tok = re.sub(r"^\W+|\W+$", "", raw_tok).lower()
-        if len(norm_tok) < 2 or norm_tok in seen_tokens:
-            continue
-        seen_tokens.add(norm_tok)
-        occluded = " ".join(words[:idx] + words[idx + 1 :])
-        candidates.append((norm_tok, occluded))
-
     attributions: list[tuple[str, float]] = []
-    timed_out = False
 
-    if candidates:
-        batch_size = 32
-        occluded_probs: list[float] = []
-        for i in range(0, len(candidates), batch_size):
-            if (time.perf_counter() - t0) > max_occlusion_seconds:
-                timed_out = True
-                break
-            batch_texts = [c[1] for c in candidates[i : i + batch_size]]
-            occluded_probs.extend(_predict_distilbert_probs(batch_texts, batch_size=batch_size).tolist())
-
-        if not timed_out and len(occluded_probs) == len(candidates):
-            for (tok, _), occ_prob in zip(candidates, occluded_probs):
-                weight = round(float(base_prob - occ_prob), 4)
-                attributions.append((tok, weight))
-
-    if timed_out:
+    if len(words) > 60:
         granularity = "sentence"
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned_text) if s.strip()]
         if len(sentences) > 1:
@@ -211,8 +180,25 @@ def _cached_authorship_inference(
                 (label, round(float(base_prob - p), 4))
                 for (label, _), p in zip(sent_candidates, sent_probs)
             ]
-        else:
-            attributions = []
+    else:
+        granularity = "word"
+        candidates: list[tuple[str, str]] = []
+        seen_tokens: set[str] = set()
+        for idx, raw_tok in enumerate(words):
+            norm_tok = re.sub(r"^\W+|\W+$", "", raw_tok).lower()
+            if len(norm_tok) < 2 or norm_tok in seen_tokens:
+                continue
+            seen_tokens.add(norm_tok)
+            occluded = " ".join(words[:idx] + words[idx + 1 :])
+            candidates.append((norm_tok, occluded))
+
+        if candidates:
+            occluded_probs = _predict_distilbert_probs(
+                [c[1] for c in candidates], batch_size=32
+            )
+            for (tok, _), occ_prob in zip(candidates, occluded_probs):
+                weight = round(float(base_prob - occ_prob), 4)
+                attributions.append((tok, weight))
 
     attributions.sort(key=lambda x: abs(x[1]), reverse=True)
     return base_prob, tuple(attributions[:8]), granularity
