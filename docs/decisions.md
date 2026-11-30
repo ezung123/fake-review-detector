@@ -30,3 +30,40 @@
 - **Decision:** Define a unified schema: `text`, `source_dataset`, `authorship_label` (`human` | `ai` | `unknown`), `deception_label` (`genuine` | `deceptive` | `unknown`), `domain`. Each task's training pipeline filters solely on rows where its respective label is known.
 - **Consequences:** Prevents label corruption or artificial imputation while maximizing training set size per task.
 
+## ADR 005: Independent Dual-Axis Label Mapping
+- **Status:** Accepted
+- **Context:** Salminen and RAID contain AI-generated reviews with no ground-truth deception label, while Ott et al. contains human-written truthful and deceptive hotel reviews. Conflating "AI-written" with "deceptive" introduces severe label bias.
+- **Decision:** Keep authorship (`human` | `ai` | `unknown`) and deception (`genuine` | `deceptive` | `unknown`) strictly independent in `unified_dataset.csv`. Map all Salminen and RAID rows to `deception_label = unknown`, and never impute deception from authorship.
+- **Consequences:** Prevents false equivalence between synthetic fluency and fraudulent intent, and preserves orthogonal predictions across all four quadrants.
+
+## ADR 006: Source-Grouped Train/Val/Test Splitting (`source_id`)
+- **Status:** Accepted
+- **Context:** In the RAID corpus, a single human source review (`source_id`) is paired with multiple LLM-generated variants derived from the same prompt/title. Standard random row splitting leaks `source_id` across train, val, and test splits, inflating evaluation metrics.
+- **Decision:** Group all rows by `(source_dataset, source_id)` before splitting with `GroupShuffleSplit` (`seed=42`) so all variants of a source review land in the exact same split. Assert zero `source_id` overlap across `train.csv`, `val.csv`, and `test.csv`.
+- **Consequences:** Eliminates pair leakage and provides honest out-of-sample generalization estimates on RAID (`N=297` test rows).
+
+## ADR 007: Dual Role of Ott et al. Corpus
+- **Status:** Accepted
+- **Context:** Ott et al. (2011) is our sole labeled deception corpus (1,596 Chicago hotel reviews after deduplication), and every row is human-written. Training the authorship model on Ott et al. would confound "hotel domain" with "human authorship".
+- **Decision:** Use `ott_deception_5fold.csv` exclusively for 5-fold cross-validated deception training and evaluation, while holding Ott et al. completely out of authorship training as a human-only independence check. Pair it with evaluation-only synthetic hotel positive controls (`synthetic_hotel_ai.csv`, `synthetic_hotel_plain.csv`) to calibrate statistical power and detect domain-shift blind spots.
+- **Consequences:** Exposes the authorship model's hotel-domain failure honestly (`0%–2%` AI recall on synthetic hotel controls) instead of masking it behind hotel-vs-non-hotel shortcut features.
+
+## ADR 008: Per-Dataset Disaggregated Reporting
+- **Status:** Accepted
+- **Context:** `test.csv` (`N=4,338`) is 93.2% Salminen (`N=4,041`, GPT-2 Amazon/movie style) and 6.8% RAID (`N=297`). A single blended test score hides regressions on modern multi-generator RAID reviews.
+- **Decision:** Report Salminen and RAID validation/test metrics separately alongside 1,000-resample 95% bootstrap confidence intervals, and evaluate both cross-dataset transfer directions (`Salminen -> RAID` and `RAID -> Salminen`).
+- **Consequences:** Reveals the asymmetry between Salminen (`0.9767` Macro F1) and RAID (`0.8833` Macro F1, 95% CI `[0.8423, 0.9182]`) and prevents overclaiming generalization.
+
+## ADR 009: Shared Text Cleaning Pipeline (`clean_text()`)
+- **Status:** Accepted
+- **Context:** Data auditing (`cleaning_audit_v2.json`) revealed `<br>` HTML tags in 71.2% of RAID human rows (0% in RAID AI rows), plus LLM chat preambles ("Sure! Here is a review:") and unicode/whitespace inconsistencies. Without shared normalization, models learn HTML-tag shortcuts.
+- **Decision:** Enforce a single deterministic `clean_text()` function (`ml/src/data/cleaning.py`) across all training, evaluation, perplexity scoring, and FastAPI `/analyze` inference paths.
+- **Consequences:** Removes HTML formatting shortcuts (dropping RAID classical accuracy from inflated shortcut levels to honest baselines) and guarantees train-serving parity.
+
+## ADR 010: Production Hybrid Model & Explanation Selection
+- **Status:** Accepted
+- **Context:** Evaluation across v2 benchmarks showed DistilBERT `full_train` achieved the highest authorship `val.csv` Macro F1 (`0.9713`) and RAID test Macro F1 (`0.8833`), while name-masked TF-IDF + Logistic Regression (`deception_masked_lr_v2`) matched or outperformed unmasked models on entity-masked 5-fold CV without memorizing Chicago hotel names, and provides exact additive feature attribution (`sum(c_i * x_i) + b == decision_function`).
+- **Decision:** Deploy a hybrid production pipeline in FastAPI (`mode: "hybrid"`): `authorship_distilbert_v2` on CPU with batched word-level occlusion (automatic sentence-level fallback if >5s, `lru_cache`) paired with `deception_masked_lr_v2` (`clean_text()` + 30-term `mask_entities()`) and exact linear attribution, retaining automatic `"stub"` fallback when model files are absent.
+- **Consequences:** Combines the strongest validated authorship model with a transparent, entity-debiasing deception model and bounded CPU latency.
+
+
