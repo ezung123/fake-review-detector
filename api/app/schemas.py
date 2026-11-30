@@ -5,7 +5,7 @@ from api.app.config import settings
 class HealthResponse(BaseModel):
     """Health check endpoint response schema."""
     status: Literal["ok"] = "ok"
-    mode: Literal["stub", "classical", "transformer"]
+    mode: Literal["stub", "classical", "transformer", "hybrid"]
 
 class AnalyzeRequest(BaseModel):
     """Analyze endpoint request payload with strict length validation."""
@@ -39,13 +39,14 @@ class Explanations(BaseModel):
 
 class ModelInfo(BaseModel):
     """Active model inference metadata."""
-    mode: Literal["stub", "classical", "transformer"] | str
+    mode: Literal["stub", "classical", "transformer", "hybrid"] | str
 
 class AnalyzeResponse(BaseModel):
     """Full analysis response combining independent predictions, verdict, and explanations."""
     authorship: AuthorshipResult
     deception: DeceptionResult
     verdict: Literal["genuine_human", "deceptive_human", "ai_genuine", "ai_deceptive"]
+    verdict_text: str = ""
     explanations: Explanations
     model_info: ModelInfo
     warnings: list[str] = Field(default_factory=list)

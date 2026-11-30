@@ -1,16 +1,53 @@
+from pathlib import Path
+from unittest.mock import patch
+
+import joblib
 import pytest
 from fastapi.testclient import TestClient
+
+from api.app.config import settings
 from api.app.main import app
+from api.app.services.analyzer import (
+    AI_DECEPTION_WARNING,
+    REQUIRED_WARNINGS,
+    _build_warnings,
+    compute_linear_deception_attribution,
+)
+from api.app.services.combiner import VERDICT_DISPLAY_TEXT, combine_predictions
+from ml.src.data.cleaning import clean_text
+from ml.src.eval_deception_masking import mask_entities
 
 client = TestClient(app)
 
-def test_health_endpoint():
-    """Verify health endpoint returns status ok and stub mode when models are missing."""
+
+def test_health_endpoint_hybrid():
+    """Verify health endpoint returns status ok and hybrid mode when v2 models exist."""
     response = client.get("/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-    assert data["mode"] in ["stub", "classical", "transformer"]
+    assert data["mode"] == "hybrid"
+
+
+def test_stub_fallback_when_models_missing(tmp_path: Path):
+    """Verify /health and /analyze fall back automatically to stub mode if weights are missing."""
+    missing_dir = tmp_path / "nonexistent_models"
+    with patch.object(settings, "MODELS_DIR", missing_dir):
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["mode"] == "stub"
+
+        res = client.post(
+            "/analyze",
+            json={"text": "We stayed three nights at this Chicago hotel and the room was clean and quiet."},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["model_info"]["mode"] == "stub"
+        assert body["warnings"][0].startswith("Demo mode:")
+        for w in REQUIRED_WARNINGS:
+            assert w in body["warnings"]
+
 
 def test_analyze_valid_input():
     """Verify /analyze returns correct structure conforming to API contract."""
@@ -22,34 +59,91 @@ def test_analyze_valid_input():
     assert response.status_code == 200
     data = response.json()
 
-    # Check authorship
     assert "authorship" in data
     assert 0.0 <= data["authorship"]["ai_probability"] <= 1.0
     assert data["authorship"]["label"] in ["human", "ai"]
 
-    # Check deception
     assert "deception" in data
     assert 0.0 <= data["deception"]["deceptive_probability"] <= 1.0
     assert data["deception"]["label"] in ["genuine", "deceptive"]
 
-    # Check verdict
     assert data["verdict"] in ["genuine_human", "deceptive_human", "ai_genuine", "ai_deceptive"]
+    assert data["verdict_text"] == VERDICT_DISPLAY_TEXT[data["verdict"]]
 
-    # Check explanations
     assert "explanations" in data
-    assert "authorship" in data["explanations"]
-    assert "deception" in data["explanations"]
     assert isinstance(data["explanations"]["authorship"], list)
     assert isinstance(data["explanations"]["deception"], list)
-    if data["explanations"]["authorship"]:
-        first = data["explanations"]["authorship"][0]
+    if data["explanations"]["deception"]:
+        first = data["explanations"]["deception"][0]
         assert "token" in first
         assert "weight" in first
 
-    # Check model info & warnings
-    assert data["model_info"]["mode"] in ["stub", "classical", "transformer"]
-    assert "Authorship model trained on Amazon-style and movie reviews" in data["warnings"]
-    assert "Deception model trained on Chicago hotel reviews only; treat as indicative" in data["warnings"]
+    assert data["model_info"]["mode"] in ["stub", "classical", "transformer", "hybrid"]
+    for w in REQUIRED_WARNINGS:
+        assert w in data["warnings"]
+
+
+def test_all_four_verdict_wordings():
+    """Verify all 4 verdict keys map to exact required user-facing strings."""
+    expected = {
+        ("human", "genuine"): ("genuine_human", "No AI or deception signal found"),
+        ("human", "deceptive"): ("deceptive_human", "Deception signal found; no AI signal"),
+        ("ai", "genuine"): ("ai_genuine", "AI-written signal; no deception signal"),
+        ("ai", "deceptive"): ("ai_deceptive", "AI-written and deception signals found"),
+    }
+    for (auth_lbl, dec_lbl), (verdict_key, text) in expected.items():
+        v = combine_predictions(auth_lbl, dec_lbl)
+        assert v == verdict_key
+        assert VERDICT_DISPLAY_TEXT[v] == text
+
+
+def test_conditional_ai_deception_warning():
+    """Verify 3rd warning is included iff ai_probability >= AUTHORSHIP_THRESHOLD."""
+    low_warnings = _build_warnings(0.15)
+    assert low_warnings == REQUIRED_WARNINGS
+    assert AI_DECEPTION_WARNING not in low_warnings
+
+    high_warnings = _build_warnings(0.75)
+    assert REQUIRED_WARNINGS[0] in high_warnings
+    assert REQUIRED_WARNINGS[1] in high_warnings
+    assert AI_DECEPTION_WARNING in high_warnings
+
+
+def test_deception_linear_attribution_parity_and_sign():
+    """Verify masked LR deception attribution sums + intercept == decision_score within 1e-5."""
+    dec_path = settings.MODELS_DIR / "deception_masked_lr_v2.joblib"
+    if not dec_path.is_file():
+        pytest.skip("deception_masked_lr_v2.joblib not present")
+
+    pipeline = joblib.load(dec_path)
+    tfidf = pipeline.named_steps["tfidf"]
+    clf = pipeline.named_steps["clf"]
+
+    sample = (
+        "My husband and I stayed at the Conrad Chicago and it was pure luxury and perfection! "
+        "Every single detail was flawless, from the lobby to our spacious suite."
+    )
+    masked = mask_entities(clean_text(sample))
+    X = tfidf.transform([masked])
+    expected_decision = float(clf.decision_function(X)[0])
+
+    # Full additive sum across all active TF-IDF features + intercept
+    coefs = clf.coef_.ravel()
+    row = X.tocoo()
+    reconstructed = float(sum(val * coefs[idx] for idx, val in zip(row.col, row.data)) + clf.intercept_[0])
+    assert abs(reconstructed - expected_decision) < 1e-5
+
+    dec_prob, dec_score, top_tokens = compute_linear_deception_attribution(pipeline, masked, top_k=8)
+    assert abs(dec_score - expected_decision) < 1e-5
+    assert 0.0 <= dec_prob <= 1.0
+    assert len(top_tokens) > 0
+    # Positive weight pushes toward deceptive; negative toward genuine
+    for tok in top_tokens:
+        idx = tfidf.vocabulary_[tok.token]
+        expected_sign = 1 if (X[0, idx] * coefs[idx]) >= 0 else -1
+        actual_sign = 1 if tok.weight >= 0 else -1
+        assert actual_sign == expected_sign
+
 
 def test_analyze_determinism():
     """Verify that same input text yields identical deterministic probabilities and tokens."""
@@ -60,18 +154,22 @@ def test_analyze_determinism():
     assert res1["authorship"] == res2["authorship"]
     assert res1["deception"] == res2["deception"]
     assert res1["verdict"] == res2["verdict"]
+    assert res1["verdict_text"] == res2["verdict_text"]
     assert res1["explanations"] == res2["explanations"]
+
 
 def test_analyze_text_too_short():
     """Verify input under 20 chars fails validation."""
     response = client.post("/analyze", json={"text": "Too short"})
     assert response.status_code == 422
 
+
 def test_analyze_text_too_long():
     """Verify input over 3000 chars fails validation."""
     long_text = "word " * 700
     response = client.post("/analyze", json={"text": long_text})
     assert response.status_code == 422
+
 
 def test_analyze_cleaning():
     """Verify that leading chat preambles and HTML tags are cleaned transparently."""
@@ -80,7 +178,5 @@ def test_analyze_cleaning():
     assert response.status_code == 200
     data = response.json()
     assert data["authorship"]["label"] in ["human", "ai"]
-    assert "Authorship model trained on Amazon-style and movie reviews" in data["warnings"]
-    assert "Deception model trained on Chicago hotel reviews only; treat as indicative" in data["warnings"]
-
-
+    for w in REQUIRED_WARNINGS:
+        assert w in data["warnings"]

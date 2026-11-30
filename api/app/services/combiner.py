@@ -3,10 +3,10 @@ from typing import Literal
 VerdictType = Literal["genuine_human", "deceptive_human", "ai_genuine", "ai_deceptive"]
 
 VERDICT_DISPLAY_TEXT: dict[VerdictType, str] = {
-    "genuine_human": "Likely genuine, human-written",
-    "deceptive_human": "Likely deceptive, human-written",
-    "ai_genuine": "Likely AI-written, no sign of deception",
-    "ai_deceptive": "Likely AI-generated and deceptive",
+    "genuine_human": "No AI or deception signal found",
+    "deceptive_human": "Deception signal found; no AI signal",
+    "ai_genuine": "AI-written signal; no deception signal",
+    "ai_deceptive": "AI-written and deception signals found",
 }
 
 def combine_predictions(

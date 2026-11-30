@@ -1,6 +1,7 @@
+from functools import lru_cache
 import hashlib
 import re
-from pathlib import Path
+import time
 from typing import Literal
 
 import joblib
@@ -16,17 +17,22 @@ from api.app.schemas import (
     ModelInfo,
     TokenExplanation,
 )
-from api.app.services.combiner import combine_predictions
+from api.app.services.combiner import VERDICT_DISPLAY_TEXT, combine_predictions
 from ml.src.data.cleaning import clean_text
+from ml.src.eval_deception_masking import mask_entities
 
 REQUIRED_WARNINGS = [
-    "Authorship model trained on Amazon-style and movie reviews",
+    "Authorship model validated on Amazon-style and movie reviews only; AI text in other domains is often missed (0 of 200 in our hotel test)",
     "Deception model trained on Chicago hotel reviews only; treat as indicative",
 ]
+AI_DECEPTION_WARNING = "Deception score not validated for AI-written text"
 
 # Cached model instances
 _AUTH_MODEL = None
 _DEC_MODEL = None
+_AUTH_DISTILBERT_MODEL = None
+_AUTH_DISTILBERT_TOKENIZER = None
+_DEC_MASKED_LR_MODEL = None
 
 AI_INDICATORS = {
     "delve", "testament", "nestled", "tapestry", "crucial", "seamless", "seamlessly",
@@ -51,14 +57,22 @@ GENUINE_INDICATORS = {
 }
 
 
-def detect_runtime_mode() -> Literal["stub", "classical", "transformer"]:
+def detect_runtime_mode() -> Literal["stub", "classical", "transformer", "hybrid"]:
     """
     Detect which models are available in the models directory.
-    Defaults to 'stub' mode if trained weights are missing.
+    Prefers hybrid mode (DistilBERT authorship + masked LR deception),
+    with automatic fallback to stub mode if trained weights are missing.
     """
     models_dir = settings.MODELS_DIR
     if not models_dir.exists():
         return "stub"
+
+    has_hybrid = (
+        (models_dir / "authorship_distilbert_v2").is_dir()
+        and (models_dir / "deception_masked_lr_v2.joblib").is_file()
+    )
+    if has_hybrid:
+        return "hybrid"
 
     has_transformer = (
         (models_dir / "authorship_distilbert").is_dir()
@@ -78,7 +92,7 @@ def detect_runtime_mode() -> Literal["stub", "classical", "transformer"]:
 
 
 def get_classical_models():
-    """Load and cache classical pipelines from api/models/."""
+    """Load and cache legacy classical pipelines from api/models/."""
     global _AUTH_MODEL, _DEC_MODEL
     if _AUTH_MODEL is None:
         auth_path = settings.MODELS_DIR / "authorship_classical.joblib"
@@ -89,6 +103,150 @@ def get_classical_models():
         if dec_path.is_file():
             _DEC_MODEL = joblib.load(dec_path)
     return _AUTH_MODEL, _DEC_MODEL
+
+
+def get_hybrid_models():
+    """Load and cache DistilBERT authorship model (CPU) and masked LR deception pipeline."""
+    global _AUTH_DISTILBERT_MODEL, _AUTH_DISTILBERT_TOKENIZER, _DEC_MASKED_LR_MODEL
+    if _AUTH_DISTILBERT_MODEL is None or _AUTH_DISTILBERT_TOKENIZER is None:
+        distilbert_dir = settings.MODELS_DIR / "authorship_distilbert_v2"
+        if distilbert_dir.is_dir():
+            import torch
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+            _AUTH_DISTILBERT_TOKENIZER = AutoTokenizer.from_pretrained(str(distilbert_dir))
+            model = AutoModelForSequenceClassification.from_pretrained(str(distilbert_dir))
+            model.to(torch.device("cpu"))
+            model.eval()
+            _AUTH_DISTILBERT_MODEL = model
+
+    if _DEC_MASKED_LR_MODEL is None:
+        dec_path = settings.MODELS_DIR / "deception_masked_lr_v2.joblib"
+        if dec_path.is_file():
+            _DEC_MASKED_LR_MODEL = joblib.load(dec_path)
+
+    return _AUTH_DISTILBERT_TOKENIZER, _AUTH_DISTILBERT_MODEL, _DEC_MASKED_LR_MODEL
+
+
+def _predict_distilbert_probs(texts: list[str], batch_size: int = 32) -> np.ndarray:
+    """Run batched CPU inference on authorship DistilBERT and return class-1 (AI) probabilities."""
+    import torch
+
+    tokenizer, model, _ = get_hybrid_models()
+    if tokenizer is None or model is None:
+        raise RuntimeError("Authorship DistilBERT model is not loaded")
+
+    probs_all: list[np.ndarray] = []
+    with torch.no_grad():
+        for i in range(0, len(texts), batch_size):
+            batch_texts = texts[i : i + batch_size]
+            enc = tokenizer(
+                batch_texts,
+                truncation=True,
+                max_length=256,
+                padding=True,
+                return_tensors="pt",
+            )
+            logits = model(**enc).logits
+            probs = torch.softmax(logits, dim=-1)[:, 1].cpu().numpy()
+            probs_all.append(probs)
+    return np.concatenate(probs_all) if probs_all else np.array([], dtype=np.float32)
+
+
+@lru_cache(maxsize=256)
+def _cached_authorship_inference(
+    cleaned_text: str,
+    max_occlusion_seconds: float = 5.0,
+) -> tuple[float, tuple[tuple[str, float], ...], str]:
+    """
+    Predict AI probability and compute batched word-level occlusion attributions.
+    Automatically falls back to sentence-level occlusion if word occlusion exceeds max_occlusion_seconds.
+    Positive weight indicates class 1 (AI); negative indicates class 0 (Human).
+    """
+    t0 = time.perf_counter()
+    base_prob = float(_predict_distilbert_probs([cleaned_text], batch_size=1)[0])
+
+    # Word-level occlusion: remove one word occurrence at a time in batches
+    words = cleaned_text.split()
+    granularity = "word"
+    candidates: list[tuple[str, str]] = []
+    seen_tokens: set[str] = set()
+
+    for idx, raw_tok in enumerate(words):
+        norm_tok = re.sub(r"^\W+|\W+$", "", raw_tok).lower()
+        if len(norm_tok) < 2 or norm_tok in seen_tokens:
+            continue
+        seen_tokens.add(norm_tok)
+        occluded = " ".join(words[:idx] + words[idx + 1 :])
+        candidates.append((norm_tok, occluded))
+
+    attributions: list[tuple[str, float]] = []
+    timed_out = False
+
+    if candidates:
+        batch_size = 32
+        occluded_probs: list[float] = []
+        for i in range(0, len(candidates), batch_size):
+            if (time.perf_counter() - t0) > max_occlusion_seconds:
+                timed_out = True
+                break
+            batch_texts = [c[1] for c in candidates[i : i + batch_size]]
+            occluded_probs.extend(_predict_distilbert_probs(batch_texts, batch_size=batch_size).tolist())
+
+        if not timed_out and len(occluded_probs) == len(candidates):
+            for (tok, _), occ_prob in zip(candidates, occluded_probs):
+                weight = round(float(base_prob - occ_prob), 4)
+                attributions.append((tok, weight))
+
+    if timed_out:
+        granularity = "sentence"
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned_text) if s.strip()]
+        if len(sentences) > 1:
+            sent_candidates = [
+                (s[:40] + ("..." if len(s) > 40 else ""), " ".join(sentences[:i] + sentences[i + 1 :]))
+                for i, s in enumerate(sentences)
+            ]
+            sent_probs = _predict_distilbert_probs([c[1] for c in sent_candidates], batch_size=16)
+            attributions = [
+                (label, round(float(base_prob - p), 4))
+                for (label, _), p in zip(sent_candidates, sent_probs)
+            ]
+        else:
+            attributions = []
+
+    attributions.sort(key=lambda x: abs(x[1]), reverse=True)
+    return base_prob, tuple(attributions[:8]), granularity
+
+
+def compute_linear_deception_attribution(
+    pipeline,
+    masked_text: str,
+    top_k: int = 8,
+) -> tuple[float, float, list[TokenExplanation]]:
+    """
+    Compute exact additive TF-IDF linear feature contributions for LogisticRegression:
+        sum(tfidf_val * coef) + intercept == decision_score
+    Returns (deceptive_probability, decision_score, top_k TokenExplanation list).
+    Positive weight indicates class 1 (Deceptive); negative indicates class 0 (Genuine).
+    """
+    tfidf = pipeline.named_steps["tfidf"]
+    clf = pipeline.named_steps["clf"]
+
+    X = tfidf.transform([masked_text])
+    dec_prob = float(clf.predict_proba(X)[0, 1])
+    decision_score = float(clf.decision_function(X)[0])
+
+    coefs = clf.coef_.ravel()
+    feature_names = tfidf.get_feature_names_out()
+
+    row = X.tocoo()
+    contribs: list[TokenExplanation] = []
+    for idx, val in zip(row.col, row.data):
+        weight = float(val * coefs[idx])
+        contribs.append(TokenExplanation(token=str(feature_names[idx]), weight=round(weight, 4)))
+
+    contribs.sort(key=lambda x: abs(x.weight), reverse=True)
+    return dec_prob, decision_score, contribs[:top_k]
 
 
 def _extract_model_token_explanations(pipeline, cleaned_text: str, top_k: int = 8) -> list[TokenExplanation]:
@@ -148,7 +306,7 @@ def _extract_stub_token_weights(
     explanations: list[TokenExplanation] = []
     seen = set()
 
-    for idx, raw_word in enumerate(tokens):
+    for raw_word in tokens:
         word = raw_word.lower()
         if word in seen or len(word) < 3:
             continue
@@ -181,6 +339,15 @@ def _extract_stub_token_weights(
     return explanations[:8]
 
 
+def _build_warnings(ai_probability: float, prefix_warnings: list[str] | None = None) -> list[str]:
+    """Build required + conditional warnings for the response."""
+    warnings: list[str] = list(prefix_warnings or [])
+    warnings.extend(REQUIRED_WARNINGS)
+    if ai_probability >= settings.AUTHORSHIP_THRESHOLD:
+        warnings.append(AI_DECEPTION_WARNING)
+    return warnings
+
+
 def analyze_review(text: str) -> AnalyzeResponse:
     """
     Analyze input review text across both Authorship and Deception dimensions.
@@ -190,13 +357,50 @@ def analyze_review(text: str) -> AnalyzeResponse:
     cleaned_text = clean_text(text)
     mode = detect_runtime_mode()
 
-    # Always include the required disclaimer warnings
-    warnings: list[str] = list(REQUIRED_WARNINGS)
+    if mode == "hybrid":
+        tokenizer, auth_model, dec_model = get_hybrid_models()
+        if tokenizer is not None and auth_model is not None and dec_model is not None:
+            ai_prob, auth_attr_tuples, _granularity = _cached_authorship_inference(cleaned_text)
+            masked_text = mask_entities(cleaned_text)
+            dec_prob, _dec_score, dec_tokens = compute_linear_deception_attribution(
+                dec_model, masked_text, top_k=8
+            )
+
+            ai_probability = round(min(max(ai_prob, 0.0), 1.0), 3)
+            deceptive_probability = round(min(max(dec_prob, 0.0), 1.0), 3)
+
+            authorship_label: Literal["human", "ai"] = (
+                "ai" if ai_probability >= settings.AUTHORSHIP_THRESHOLD else "human"
+            )
+            deception_label: Literal["genuine", "deceptive"] = (
+                "deceptive" if deceptive_probability >= settings.DECEPTION_THRESHOLD else "genuine"
+            )
+
+            verdict = combine_predictions(authorship_label, deception_label)
+            auth_tokens = [TokenExplanation(token=t, weight=w) for t, w in auth_attr_tuples]
+
+            return AnalyzeResponse(
+                authorship=AuthorshipResult(
+                    ai_probability=ai_probability,
+                    label=authorship_label,
+                ),
+                deception=DeceptionResult(
+                    deceptive_probability=deceptive_probability,
+                    label=deception_label,
+                ),
+                verdict=verdict,
+                verdict_text=VERDICT_DISPLAY_TEXT[verdict],
+                explanations=Explanations(
+                    authorship=auth_tokens,
+                    deception=dec_tokens,
+                ),
+                model_info=ModelInfo(mode="hybrid"),
+                warnings=_build_warnings(ai_probability),
+            )
 
     if mode == "classical":
         auth_model, dec_model = get_classical_models()
         if auth_model is not None and dec_model is not None:
-            # Inference on cleaned text
             ai_prob = float(auth_model.predict_proba([cleaned_text])[0, 1])
             dec_prob = float(dec_model.predict_proba([cleaned_text])[0, 1])
 
@@ -225,17 +429,16 @@ def analyze_review(text: str) -> AnalyzeResponse:
                     label=deception_label,
                 ),
                 verdict=verdict,
+                verdict_text=VERDICT_DISPLAY_TEXT[verdict],
                 explanations=Explanations(
                     authorship=auth_tokens,
                     deception=dec_tokens,
                 ),
                 model_info=ModelInfo(mode=mode),
-                warnings=warnings,
+                warnings=_build_warnings(ai_probability),
             )
 
     # Fallback to stub mode
-    warnings.insert(0, "Demo mode: models not loaded. Showing deterministic heuristic estimates.")
-
     digest = hashlib.sha256(cleaned_text.strip().encode("utf-8")).digest()
     seed_val = int.from_bytes(digest[:4], "big")
 
@@ -252,12 +455,8 @@ def analyze_review(text: str) -> AnalyzeResponse:
     ai_probability = round(min(max(raw_ai_prob, 0.02), 0.98), 3)
     deceptive_probability = round(min(max(raw_dec_prob, 0.02), 0.98), 3)
 
-    authorship_label: Literal["human", "ai"] = (
-        "ai" if ai_probability >= settings.AUTHORSHIP_THRESHOLD else "human"
-    )
-    deception_label: Literal["genuine", "deceptive"] = (
-        "deceptive" if deceptive_probability >= settings.DECEPTION_THRESHOLD else "genuine"
-    )
+    authorship_label = "ai" if ai_probability >= settings.AUTHORSHIP_THRESHOLD else "human"
+    deception_label = "deceptive" if deceptive_probability >= settings.DECEPTION_THRESHOLD else "genuine"
 
     verdict = combine_predictions(authorship_label, deception_label)
 
@@ -275,10 +474,14 @@ def analyze_review(text: str) -> AnalyzeResponse:
             label=deception_label,
         ),
         verdict=verdict,
+        verdict_text=VERDICT_DISPLAY_TEXT[verdict],
         explanations=Explanations(
             authorship=authorship_tokens,
             deception=deception_tokens,
         ),
         model_info=ModelInfo(mode="stub"),
-        warnings=warnings,
+        warnings=_build_warnings(
+            ai_probability,
+            prefix_warnings=["Demo mode: models not loaded. Showing deterministic heuristic estimates."],
+        ),
     )

@@ -33,28 +33,28 @@ const VERDICT_DETAILS: Record<
   { title: string; color: string; badgeBg: string; borderColor: string; description: string }
 > = {
   genuine_human: {
-    title: "Likely genuine, human-written",
+    title: "No AI or deception signal found",
     color: "text-emerald-400",
     badgeBg: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
     borderColor: "border-emerald-500/40",
     description: "The text displays organic human linguistic variance, sensory specificities, and balanced experiential nuance.",
   },
   deceptive_human: {
-    title: "Likely deceptive, human-written",
+    title: "Deception signal found; no AI signal",
     color: "text-amber-400",
     badgeBg: "bg-amber-500/10 text-amber-300 border-amber-500/30",
     borderColor: "border-amber-500/40",
     description: "Human authorship characteristics detected, but with strong indicators of promotional manipulation, inflated superlatives, or deceptive intent.",
   },
   ai_genuine: {
-    title: "Likely AI-written, no sign of deception",
+    title: "AI-written signal; no deception signal",
     color: "text-cyan-400",
     badgeBg: "bg-cyan-500/10 text-cyan-300 border-cyan-500/30",
     borderColor: "border-cyan-500/40",
     description: "Synthetically structured or LLM-assisted phrasing, yet expressing realistic, non-manipulative product feedback.",
   },
   ai_deceptive: {
-    title: "Likely AI-generated and deceptive",
+    title: "AI-written and deception signals found",
     color: "text-rose-400",
     badgeBg: "bg-rose-500/10 text-rose-300 border-rose-500/30",
     borderColor: "border-rose-500/40",
@@ -340,7 +340,7 @@ export default function HomePage() {
                         </span>
                       </div>
                       <h2 className={`text-2xl sm:text-3xl font-extrabold ${details.color}`}>
-                        {details.title}
+                        {analysis.verdict_text || details.title}
                       </h2>
                       <p className="text-sm text-slate-300 max-w-2xl">
                         {details.description}
@@ -600,6 +600,23 @@ export default function HomePage() {
                   })}
                 </div>
               </div>
+            </div>
+
+            {/* Model Scope & Probabilistic Estimate Warnings */}
+            <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-4 space-y-2 text-xs text-amber-200/90">
+              <div className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
+                Model Scope &amp; Probabilistic Estimate Notice
+              </div>
+              <p className="text-slate-300">
+                All scores are probabilistic model estimates, not definitive proof.
+              </p>
+              {analysis.warnings.length > 0 && (
+                <ul className="list-disc list-inside space-y-1 text-amber-200/90">
+                  {analysis.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              )}
             </div>
           </section>
         )}
