@@ -31,6 +31,8 @@ class TokenExplanation(BaseModel):
     """Token attribution weight. Positive weight pushes towards AI or deceptive."""
     token: str
     weight: float
+    start: int = Field(0, ge=0)
+    end: int = Field(0, ge=0)
 
 class Explanations(BaseModel):
     """Feature attributions for both classification dimensions."""
@@ -43,6 +45,7 @@ class ModelInfo(BaseModel):
 
 class AnalyzeResponse(BaseModel):
     """Full analysis response combining independent predictions, verdict, and explanations."""
+    cleaned_text: str = ""
     authorship: AuthorshipResult
     deception: DeceptionResult
     verdict: Literal["genuine_human", "deceptive_human", "ai_genuine", "ai_deceptive"]

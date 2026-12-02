@@ -66,14 +66,6 @@ function formatWeight(weight: number): string {
   return `${weight > 0 ? "+" : ""}${weight.toFixed(4)}`;
 }
 
-function normalizeWhitespace(s: string): string {
-  return s.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function detectGranularity(
   tokens: TokenExplanation[],
   tab: "authorship" | "deception",
@@ -82,7 +74,6 @@ function detectGranularity(
   if (tab === "deception") return "word";
   const hasSentenceSpan = tokens.some(
     (t) =>
-      t.token.endsWith("...") ||
       t.token.trim().split(/\s+/).length > 2 ||
       /[.!?]$/.test(t.token.trim())
   );
@@ -164,26 +155,48 @@ export default function HomePage() {
     setError(null);
   }
 
-  function renderHighlightedText(
-    text: string,
-    tokens: TokenExplanation[],
-    granularity: "sentence" | "word"
+  function renderHighlightedByOffsets(
+    analyzedText: string,
+    spans: TokenExplanation[]
   ) {
-    if (!tokens || tokens.length === 0) return text;
+    if (!spans || spans.length === 0) return analyzedText;
+
+    const validSpans = spans
+      .filter(
+        (s) =>
+          typeof s.start === "number" &&
+          typeof s.end === "number" &&
+          s.start >= 0 &&
+          s.end > s.start &&
+          s.end <= analyzedText.length
+      )
+      .sort((a, b) => a.start - b.start);
+
+    if (validSpans.length === 0) return analyzedText;
 
     const maxAbsWeight = Math.max(
       0.0001,
-      ...tokens.map((t) => Math.abs(t.weight))
+      ...validSpans.map((s) => Math.abs(s.weight))
     );
 
-    const buildSpan = (
-      content: string,
-      weight: number,
-      key: string | number
-    ) => {
-      const isPositive = weight > 0;
-      const isNegative = weight < 0;
-      const ratio = Math.min(1, Math.abs(weight) / maxAbsWeight);
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+
+    for (let i = 0; i < validSpans.length; i++) {
+      const span = validSpans[i];
+      if (span.start < cursor) continue;
+
+      if (span.start > cursor) {
+        nodes.push(
+          <React.Fragment key={`plain-${i}`}>
+            {analyzedText.slice(cursor, span.start)}
+          </React.Fragment>
+        );
+      }
+
+      const isPositive = span.weight > 0;
+      const isNegative = span.weight < 0;
+      const ratio = Math.min(1, Math.abs(span.weight) / maxAbsWeight);
       const alpha = (0.14 + 0.34 * ratio).toFixed(2);
 
       const style: React.CSSProperties = isPositive
@@ -197,7 +210,7 @@ export default function HomePage() {
             borderBottom: "2px solid #3B8E7E",
           }
         : {
-            borderBottom: "1px dashed #73736E",
+            borderBottom: "1px dashed #8C8C86",
           };
 
       const directionLabel =
@@ -213,87 +226,23 @@ export default function HomePage() {
           ? "Pushes toward Genuine"
           : "Neutral";
 
-      return (
+      nodes.push(
         <span
-          key={key}
+          key={`span-${i}`}
           style={style}
           className="px-0.5 rounded-[3px] text-[#F3F2EE] cursor-help transition-colors"
-          title={`${formatWeight(weight)} · ${directionLabel}`}
+          title={`${formatWeight(span.weight)} · ${directionLabel}`}
         >
-          {content}
+          {analyzedText.slice(span.start, span.end)}
         </span>
       );
-    };
-
-    if (granularity === "sentence") {
-      // Split preserving whitespace delimiters between sentences
-      const parts = text.split(/(?<=[.!?])(\s+)/);
-      const sentenceWeights = tokens.map((t) => ({
-        prefix: normalizeWhitespace(t.token.replace(/\.\.\.$/, "")),
-        weight: t.weight,
-      }));
-
-      return parts.map((part, idx) => {
-        if (!part || /^\s+$/.test(part)) {
-          return <React.Fragment key={idx}>{part}</React.Fragment>;
-        }
-        const normPart = normalizeWhitespace(part);
-        const match = sentenceWeights.find(
-          (sw) =>
-            sw.prefix.length > 0 &&
-            (normPart.startsWith(sw.prefix) || sw.prefix.startsWith(normPart))
-        );
-        if (match) {
-          return buildSpan(part, match.weight, idx);
-        }
-        return <React.Fragment key={idx}>{part}</React.Fragment>;
-      });
+      cursor = span.end;
     }
 
-    // Word / n-gram highlighting (case-insensitive, whole token boundaries, longest first)
-    const tokenMap = new Map<string, number>();
-    for (const t of tokens) {
-      const norm = normalizeWhitespace(t.token);
-      if (norm && !tokenMap.has(norm)) {
-        tokenMap.set(norm, t.weight);
-      }
-    }
-
-    const sortedTokens = Array.from(tokenMap.keys()).sort((a, b) => b.length - a.length);
-    if (sortedTokens.length === 0) return text;
-
-    const patternBody = sortedTokens
-      .map((tok) => escapeRegExp(tok).replace(/\s+/g, "\\s+"))
-      .join("|");
-    const regex = new RegExp(`(?<![a-zA-Z0-9])(${patternBody})(?![a-zA-Z0-9])`, "gi");
-
-    const nodes: React.ReactNode[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    let keyIdx = 0;
-
-    while ((match = regex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        nodes.push(
-          <React.Fragment key={`t-${keyIdx++}`}>
-            {text.slice(lastIndex, match.index)}
-          </React.Fragment>
-        );
-      }
-      const matchedText = match[0];
-      const weight = tokenMap.get(normalizeWhitespace(matchedText));
-      if (weight !== undefined) {
-        nodes.push(buildSpan(matchedText, weight, `m-${keyIdx++}`));
-      } else {
-        nodes.push(<React.Fragment key={`u-${keyIdx++}`}>{matchedText}</React.Fragment>);
-      }
-      lastIndex = match.index + matchedText.length;
-    }
-
-    if (lastIndex < text.length) {
+    if (cursor < analyzedText.length) {
       nodes.push(
-        <React.Fragment key={`e-${keyIdx++}`}>
-          {text.slice(lastIndex)}
+        <React.Fragment key="plain-tail">
+          {analyzedText.slice(cursor)}
         </React.Fragment>
       );
     }
@@ -301,6 +250,7 @@ export default function HomePage() {
     return nodes;
   }
 
+  const analyzedText = analysis?.cleaned_text || reviewText;
   const activeTokens =
     analysis === null
       ? []
@@ -309,7 +259,7 @@ export default function HomePage() {
       : analysis.explanations.deception;
 
   const activeGranularity =
-    analysis === null ? "word" : detectGranularity(activeTokens, activeTab, reviewText);
+    analysis === null ? "word" : detectGranularity(activeTokens, activeTab, analyzedText);
 
   const hasConditionalAiWarning =
     analysis !== null &&
@@ -357,20 +307,23 @@ export default function HomePage() {
             </div>
           </div>
           <p className="text-sm sm:text-base text-[#A3A39E] max-w-3xl leading-relaxed">
-            Evaluates review text across two independent axes—Authorship (Human vs. AI) and
+            Evaluates review text across two separate judgments—Authorship (Human vs. AI) and
             Deception (Genuine vs. Deceptive)—using DistilBERT and a name-masked linear classifier.
           </p>
-          <p className="text-xs text-[#73736E]">
+          <p className="text-xs text-[#8C8C86]">
             All outputs are probabilistic model estimates, not definitive proof.
           </p>
         </header>
 
         {/* Held-out Test Samples */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xs font-medium text-[#A3A39E]">
               Example from held-out test data
             </h2>
+            <p className="text-xs text-[#8C8C86]">
+              Examples were chosen at random, not selected for model success
+            </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {SAMPLE_REVIEWS.map((sample, idx) => {
@@ -383,7 +336,7 @@ export default function HomePage() {
                   className={`text-left p-3 rounded-lg border transition-colors ${
                     isSelected
                       ? "bg-[#191A17] border-[#E2A03F]"
-                      : "bg-[#191A17] border-[#2A2C27] hover:border-[#73736E]"
+                      : "bg-[#191A17] border-[#2A2C27] hover:border-[#8C8C86]"
                   }`}
                 >
                   <div className="text-xs font-semibold text-[#F3F2EE] mb-1">
@@ -408,7 +361,7 @@ export default function HomePage() {
               <span>
                 {wordCount <= 60 ? "Word occlusion ≤ 60 words" : "Sentence occlusion > 60 words"}
               </span>
-              <span className="text-[#73736E]">·</span>
+              <span className="text-[#8C8C86]">·</span>
               <span className={isTooShort || isTooLong ? "text-[#D96B52]" : "text-[#A3A39E]"}>
                 {wordCount} words · {charCount} / 3000 chars
               </span>
@@ -422,7 +375,7 @@ export default function HomePage() {
             value={reviewText}
             onChange={(e) => setReviewText(e.target.value)}
             placeholder="Paste a hotel, product, or movie review (20 to 3000 characters)..."
-            className="w-full bg-[#10110F] border border-[#2A2C27] focus:border-[#E2A03F] focus:outline-none focus:ring-1 focus:ring-[#E2A03F] rounded-md p-4 text-sm text-[#F3F2EE] placeholder-[#73736E] leading-relaxed resize-y"
+            className="w-full bg-[#10110F] border border-[#2A2C27] focus:border-[#E2A03F] focus:outline-none focus:ring-1 focus:ring-[#E2A03F] rounded-md p-4 text-sm text-[#F3F2EE] placeholder-[#8C8C86] leading-relaxed resize-y"
           />
 
           {(isTooShort || isTooLong) && (
@@ -455,7 +408,7 @@ export default function HomePage() {
               className={`px-5 py-2.5 rounded-md text-sm font-semibold transition-colors ${
                 isValidLength && !isLoading
                   ? "bg-[#E2A03F] text-[#121311] hover:bg-[#eab15b]"
-                  : "bg-[#2A2C27] text-[#73736E] cursor-not-allowed"
+                  : "bg-[#2A2C27] text-[#8C8C86] cursor-not-allowed"
               }`}
             >
               {isLoading ? "Analyzing..." : "Analyze review"}
@@ -479,7 +432,7 @@ export default function HomePage() {
                   <p className="text-sm text-[#A3A39E] leading-relaxed">
                     {VERDICT_DETAILS[analysis.verdict].description}
                   </p>
-                  <div className="font-mono text-xs text-[#73736E] pt-1">
+                  <div className="font-mono text-xs text-[#8C8C86] pt-1">
                     verdict: {analysis.verdict} · mode: {analysis.model_info.mode}
                   </div>
                 </div>
@@ -487,51 +440,59 @@ export default function HomePage() {
                 {/* Labeled 2x2 Orthogonal Decision Matrix */}
                 <div className="bg-[#10110F] border border-[#2A2C27] rounded-lg p-4 shrink-0">
                   <div className="text-xs font-medium text-[#A3A39E] mb-3">
-                    2×2 Orthogonal decision matrix
+                    2×2 Decision matrix
                   </div>
-                  <div className="grid grid-cols-[auto_1fr_1fr] gap-2 items-center font-mono text-xs">
+                  <div className="grid grid-cols-[auto_1fr_1fr] gap-2 items-center text-xs">
                     <div />
-                    <div className="text-center text-[#A3A39E] pb-1">Genuine</div>
-                    <div className="text-center text-[#A3A39E] pb-1">Deceptive</div>
+                    <div className="text-center font-medium text-[#A3A39E] pb-1">
+                      No deception signal
+                    </div>
+                    <div className="text-center font-medium text-[#A3A39E] pb-1">
+                      Deception signal
+                    </div>
 
-                    <div className="text-right text-[#A3A39E] pr-2">Human</div>
+                    <div className="text-right font-medium text-[#A3A39E] pr-2">
+                      No AI signal
+                    </div>
                     <div
-                      className={`px-3 py-2 rounded-md border text-center ${
+                      className={`px-3 py-2 rounded-md border text-center leading-snug ${
                         analysis.verdict === "genuine_human"
                           ? "bg-[#E2A03F]/15 border-[#E2A03F] text-[#E2A03F] font-semibold"
-                          : "bg-[#191A17] border-[#2A2C27] text-[#73736E]"
+                          : "bg-[#191A17] border-[#2A2C27] text-[#8C8C86]"
                       }`}
                     >
-                      genuine_human
+                      {VERDICT_DETAILS.genuine_human.title}
                     </div>
                     <div
-                      className={`px-3 py-2 rounded-md border text-center ${
+                      className={`px-3 py-2 rounded-md border text-center leading-snug ${
                         analysis.verdict === "deceptive_human"
                           ? "bg-[#E2A03F]/15 border-[#E2A03F] text-[#E2A03F] font-semibold"
-                          : "bg-[#191A17] border-[#2A2C27] text-[#73736E]"
+                          : "bg-[#191A17] border-[#2A2C27] text-[#8C8C86]"
                       }`}
                     >
-                      deceptive_human
+                      {VERDICT_DETAILS.deceptive_human.title}
                     </div>
 
-                    <div className="text-right text-[#A3A39E] pr-2">AI</div>
-                    <div
-                      className={`px-3 py-2 rounded-md border text-center ${
-                        analysis.verdict === "ai_genuine"
-                          ? "bg-[#E2A03F]/15 border-[#E2A03F] text-[#E2A03F] font-semibold"
-                          : "bg-[#191A17] border-[#2A2C27] text-[#73736E]"
-                      }`}
-                    >
-                      ai_genuine
+                    <div className="text-right font-medium text-[#A3A39E] pr-2">
+                      AI signal
                     </div>
                     <div
-                      className={`px-3 py-2 rounded-md border text-center ${
-                        analysis.verdict === "ai_deceptive"
+                      className={`px-3 py-2 rounded-md border text-center leading-snug ${
+                        analysis.verdict === "ai_genuine"
                           ? "bg-[#E2A03F]/15 border-[#E2A03F] text-[#E2A03F] font-semibold"
-                          : "bg-[#191A17] border-[#2A2C27] text-[#73736E]"
+                          : "bg-[#191A17] border-[#2A2C27] text-[#8C8C86]"
                       }`}
                     >
-                      ai_deceptive
+                      {VERDICT_DETAILS.ai_genuine.title}
+                    </div>
+                    <div
+                      className={`px-3 py-2 rounded-md border text-center leading-snug ${
+                        analysis.verdict === "ai_deceptive"
+                          ? "bg-[#E2A03F]/15 border-[#E2A03F] text-[#E2A03F] font-semibold"
+                          : "bg-[#191A17] border-[#2A2C27] text-[#8C8C86]"
+                      }`}
+                    >
+                      {VERDICT_DETAILS.ai_deceptive.title}
                     </div>
                   </div>
                 </div>
@@ -555,7 +516,7 @@ export default function HomePage() {
                     className={`font-mono text-xs px-2.5 py-1 rounded-md border ${
                       analysis.authorship.label === "ai"
                         ? "border-[#D96B52] text-[#D96B52] bg-[#D96B52]/10"
-                        : "border-[#3B8E7E] text-[#3B8E7E] bg-[#3B8E7E]/10"
+                        : "border-[#5B5C57] text-[#A3A39E] bg-[#5B5C57]/15"
                     }`}
                   >
                     {analysis.authorship.label === "ai" ? "AI" : "Human"}
@@ -578,7 +539,7 @@ export default function HomePage() {
                           Math.max(0, analysis.authorship.ai_probability * 100)
                         )}%`,
                         backgroundColor:
-                          analysis.authorship.ai_probability >= 0.5 ? "#D96B52" : "#3B8E7E",
+                          analysis.authorship.ai_probability >= 0.5 ? "#D96B52" : "#5B5C57",
                       }}
                     />
                     <div
@@ -586,7 +547,7 @@ export default function HomePage() {
                       title="0.50 decision threshold"
                     />
                   </div>
-                  <div className="flex justify-between font-mono text-[11px] text-[#73736E]">
+                  <div className="flex justify-between font-mono text-[11px] text-[#8C8C86]">
                     <span>0.00 Human</span>
                     <span>0.50</span>
                     <span>1.00 AI</span>
@@ -609,7 +570,7 @@ export default function HomePage() {
                     className={`font-mono text-xs px-2.5 py-1 rounded-md border ${
                       analysis.deception.label === "deceptive"
                         ? "border-[#D96B52] text-[#D96B52] bg-[#D96B52]/10"
-                        : "border-[#3B8E7E] text-[#3B8E7E] bg-[#3B8E7E]/10"
+                        : "border-[#5B5C57] text-[#A3A39E] bg-[#5B5C57]/15"
                     }`}
                   >
                     {analysis.deception.label === "deceptive" ? "Deceptive" : "Genuine"}
@@ -634,7 +595,7 @@ export default function HomePage() {
                         backgroundColor:
                           analysis.deception.deceptive_probability >= 0.5
                             ? "#D96B52"
-                            : "#3B8E7E",
+                            : "#5B5C57",
                       }}
                     />
                     <div
@@ -642,7 +603,7 @@ export default function HomePage() {
                       title="0.50 decision threshold"
                     />
                   </div>
-                  <div className="flex justify-between font-mono text-[11px] text-[#73736E]">
+                  <div className="flex justify-between font-mono text-[11px] text-[#8C8C86]">
                     <span>0.00 Genuine</span>
                     <span>0.50</span>
                     <span>1.00 Deceptive</span>
@@ -726,9 +687,14 @@ export default function HomePage() {
                 </span>
               </div>
 
-              {/* Inline Text Box */}
-              <div className="bg-[#10110F] border border-[#2A2C27] rounded-md p-4 text-sm text-[#F3F2EE] leading-relaxed max-h-72 overflow-y-auto">
-                {renderHighlightedText(reviewText, activeTokens, activeGranularity)}
+              {/* Inline Text Box (cleaned_text highlighted strictly by start/end offsets) */}
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-[#A3A39E]">
+                  Text as analyzed, after cleaning
+                </div>
+                <div className="bg-[#10110F] border border-[#2A2C27] rounded-md p-4 text-sm text-[#F3F2EE] leading-relaxed max-h-72 overflow-y-auto">
+                  {renderHighlightedByOffsets(analyzedText, activeTokens)}
+                </div>
               </div>
 
               {/* Top Attribution List */}
@@ -737,7 +703,7 @@ export default function HomePage() {
                   Top feature contributions
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {activeTokens.map((item, idx) => {
+                  {activeTokens.slice(0, 12).map((item, idx) => {
                     const isPos = item.weight > 0;
                     const isNeg = item.weight < 0;
                     return (
@@ -758,7 +724,7 @@ export default function HomePage() {
                               ? "text-[#D96B52]"
                               : isNeg
                               ? "text-[#3B8E7E]"
-                              : "text-[#73736E]"
+                              : "text-[#8C8C86]"
                           }`}
                         >
                           {formatWeight(item.weight)}
@@ -787,7 +753,7 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="border-t border-[#2A2C27] py-4 px-4 text-center text-xs text-[#73736E]">
+      <footer className="border-t border-[#2A2C27] py-4 px-4 text-center text-xs text-[#8C8C86]">
         Authorship and Deception are preserved as independent orthogonal outputs.
       </footer>
     </div>

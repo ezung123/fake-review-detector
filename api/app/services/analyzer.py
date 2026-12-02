@@ -1,7 +1,7 @@
+from collections import defaultdict
 from functools import lru_cache
 import hashlib
 import re
-import time
 from typing import Literal
 
 import joblib
@@ -19,13 +19,51 @@ from api.app.schemas import (
 )
 from api.app.services.combiner import VERDICT_DISPLAY_TEXT, combine_predictions
 from ml.src.data.cleaning import clean_text
-from ml.src.eval_deception_masking import mask_entities
 
 REQUIRED_WARNINGS = [
     "Authorship model validated on Amazon-style and movie reviews only; AI text in other domains is often missed (0 of 200 in our hotel test)",
     "Deception model trained on Chicago hotel reviews only; treat as indicative",
 ]
 AI_DECEPTION_WARNING = "Deception score not validated for AI-written text"
+
+# Exact 30-term entity list from ml/src/eval_deception_masking.py
+ENTITY_TERMS = [
+    "hard rock",
+    "magnificent mile",
+    "michigan ave",
+    "michigan avenue",
+    "palmer house",
+    "homewood suites",
+    "chicago",
+    "hilton",
+    "hyatt",
+    "omni",
+    "priceline",
+    "expedia",
+    "tripadvisor",
+    "sofitel",
+    "intercontinental",
+    "affinia",
+    "allegro",
+    "amalfi",
+    "ambassador",
+    "conrad",
+    "fairmont",
+    "hardrock",
+    "homewood",
+    "james",
+    "knickerbocker",
+    "monaco",
+    "palmer",
+    "sheraton",
+    "swissotel",
+    "talbott",
+]
+_ENTITY_REGEX = re.compile(
+    r"\b(?:" + "|".join(re.escape(t) for t in sorted(ENTITY_TERMS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+_WORD_TOKEN_REGEX = re.compile(r"(?u)\b\w+\b")
 
 # Cached model instances
 _AUTH_MODEL = None
@@ -55,6 +93,32 @@ GENUINE_INDICATORS = {
     "however", "although", "pricey", "small", "adequate", "decent", "slow",
     "cramped", "walked", "walk", "minutes", "average", "street", "shower", "room"
 }
+
+
+def mask_entities_with_spans(cleaned_text: str) -> tuple[str, list[tuple[str, int, int]]]:
+    """
+    Replace matched entity terms with '[ENTITY]' while mapping every word token
+    in the masked text back to its exact non-overlapping (start, end) span in cleaned_text.
+    """
+    masked_parts: list[str] = []
+    token_spans: list[tuple[str, int, int]] = []
+    pos = 0
+
+    for m in _ENTITY_REGEX.finditer(cleaned_text):
+        seg = cleaned_text[pos : m.start()]
+        masked_parts.append(seg)
+        for tm in _WORD_TOKEN_REGEX.finditer(seg):
+            token_spans.append((tm.group(0).lower(), pos + tm.start(), pos + tm.end()))
+        masked_parts.append("[ENTITY]")
+        token_spans.append(("entity", m.start(), m.end()))
+        pos = m.end()
+
+    tail = cleaned_text[pos:]
+    masked_parts.append(tail)
+    for tm in _WORD_TOKEN_REGEX.finditer(tail):
+        token_spans.append((tm.group(0).lower(), pos + tm.start(), pos + tm.end()))
+
+    return "".join(masked_parts), token_spans
 
 
 def detect_runtime_mode() -> Literal["stub", "classical", "transformer", "hybrid"]:
@@ -156,68 +220,90 @@ def _predict_distilbert_probs(texts: list[str], batch_size: int = 32) -> np.ndar
 @lru_cache(maxsize=256)
 def _cached_authorship_inference(
     cleaned_text: str,
-) -> tuple[float, tuple[tuple[str, float], ...], str]:
+) -> tuple[float, tuple[tuple[str, float, int, int], ...], str]:
     """
-    Predict AI probability and compute DistilBERT occlusion attributions routed by word count:
-    - len(cleaned_text.split()) > 60: sentence-level occlusion directly.
-    - len(cleaned_text.split()) <= 60: word-level occlusion directly.
+    Predict AI probability and compute non-overlapping DistilBERT occlusion attributions
+    with exact character offsets into cleaned_text:
+    - len(words) > 60: sentence-level occlusion directly.
+    - len(words) <= 60: word-level occlusion directly.
     Positive weight indicates class 1 (AI); negative indicates class 0 (Human).
     """
     base_prob = float(_predict_distilbert_probs([cleaned_text], batch_size=1)[0])
     words = cleaned_text.split()
-    attributions: list[tuple[str, float]] = []
+    attributions: list[tuple[str, float, int, int]] = []
 
     if len(words) > 60:
         granularity = "sentence"
-        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned_text) if s.strip()]
-        if len(sentences) > 1:
+        sent_spans: list[tuple[int, int]] = []
+        for m in re.finditer(r"[^.!?]+(?:[.!?]+|$)", cleaned_text):
+            s, e = m.start(), m.end()
+            while s < e and cleaned_text[s].isspace():
+                s += 1
+            while e > s and cleaned_text[e - 1].isspace():
+                e -= 1
+            if e > s:
+                sent_spans.append((s, e))
+
+        if len(sent_spans) > 1:
             sent_candidates = [
-                (s[:40] + ("..." if len(s) > 40 else ""), " ".join(sentences[:i] + sentences[i + 1 :]))
-                for i, s in enumerate(sentences)
+                (
+                    s,
+                    e,
+                    cleaned_text[s:e],
+                    (cleaned_text[:s] + " " + cleaned_text[e:]).strip(),
+                )
+                for s, e in sent_spans
             ]
-            sent_probs = _predict_distilbert_probs([c[1] for c in sent_candidates], batch_size=16)
-            attributions = [
-                (label, round(float(base_prob - p), 4))
-                for (label, _), p in zip(sent_candidates, sent_probs)
-            ]
+            sent_probs = _predict_distilbert_probs([c[3] for c in sent_candidates], batch_size=16)
+            for (s, e, span_text, _), occ_prob in zip(sent_candidates, sent_probs):
+                attributions.append((span_text, round(float(base_prob - occ_prob), 4), s, e))
     else:
         granularity = "word"
-        candidates: list[tuple[str, str]] = []
+        candidates: list[tuple[int, int, str, str]] = []
         seen_tokens: set[str] = set()
-        for idx, raw_tok in enumerate(words):
-            norm_tok = re.sub(r"^\W+|\W+$", "", raw_tok).lower()
-            if len(norm_tok) < 2 or norm_tok in seen_tokens:
+        for m in re.finditer(r"\S+", cleaned_text):
+            s, e = m.start(), m.end()
+            while s < e and not cleaned_text[s].isalnum():
+                s += 1
+            while e > s and not cleaned_text[e - 1].isalnum():
+                e -= 1
+            if e - s < 2:
+                continue
+            span_text = cleaned_text[s:e]
+            norm_tok = span_text.lower()
+            if norm_tok in seen_tokens:
                 continue
             seen_tokens.add(norm_tok)
-            occluded = " ".join(words[:idx] + words[idx + 1 :])
-            candidates.append((norm_tok, occluded))
+            occluded = (cleaned_text[: m.start()] + " " + cleaned_text[m.end() :]).strip()
+            candidates.append((s, e, span_text, occluded))
 
         if candidates:
             occluded_probs = _predict_distilbert_probs(
-                [c[1] for c in candidates], batch_size=32
+                [c[3] for c in candidates], batch_size=32
             )
-            for (tok, _), occ_prob in zip(candidates, occluded_probs):
+            for (s, e, span_text, _), occ_prob in zip(candidates, occluded_probs):
                 weight = round(float(base_prob - occ_prob), 4)
-                attributions.append((tok, weight))
+                attributions.append((span_text, weight, s, e))
 
     attributions.sort(key=lambda x: abs(x[1]), reverse=True)
-    return base_prob, tuple(attributions[:8]), granularity
+    return base_prob, tuple(attributions[:12]), granularity
 
 
 def compute_linear_deception_attribution(
     pipeline,
-    masked_text: str,
-    top_k: int = 8,
+    cleaned_text: str,
 ) -> tuple[float, float, list[TokenExplanation]]:
     """
-    Compute exact additive TF-IDF linear feature contributions for LogisticRegression:
-        sum(tfidf_val * coef) + intercept == decision_score
-    Returns (deceptive_probability, decision_score, top_k TokenExplanation list).
+    Compute exact additive TF-IDF linear feature contributions mapped back to
+    non-overlapping word spans in cleaned_text (equally splitting n-gram
+    contributions across constituent words), preserving total decision-score parity:
+        sum(span.weight for span in explanations) + intercept == decision_score
     Positive weight indicates class 1 (Deceptive); negative indicates class 0 (Genuine).
     """
     tfidf = pipeline.named_steps["tfidf"]
     clf = pipeline.named_steps["clf"]
 
+    masked_text, token_spans = mask_entities_with_spans(cleaned_text)
     X = tfidf.transform([masked_text])
     dec_prob = float(clf.predict_proba(X)[0, 1])
     decision_score = float(clf.decision_function(X)[0])
@@ -225,20 +311,49 @@ def compute_linear_deception_attribution(
     coefs = clf.coef_.ravel()
     feature_names = tfidf.get_feature_names_out()
 
-    row = X.tocoo()
-    contribs: list[TokenExplanation] = []
-    for idx, val in zip(row.col, row.data):
-        weight = float(val * coefs[idx])
-        contribs.append(TokenExplanation(token=str(feature_names[idx]), weight=round(weight, 4)))
+    # Map every unigram & bigram feature string to its token index occurrences
+    feature_occurrences: dict[str, list[tuple[int, ...]]] = defaultdict(list)
+    for i, (tok, _, _) in enumerate(token_spans):
+        feature_occurrences[tok].append((i,))
+        if i + 1 < len(token_spans):
+            bigram = f"{tok} {token_spans[i + 1][0]}"
+            feature_occurrences[bigram].append((i, i + 1))
 
-    contribs.sort(key=lambda x: abs(x.weight), reverse=True)
-    return dec_prob, decision_score, contribs[:top_k]
+    word_weights = np.zeros(len(token_spans), dtype=np.float64)
+    row = X.tocoo()
+    for idx, val in zip(row.col, row.data):
+        feat = str(feature_names[idx])
+        feat_contrib = float(val * coefs[idx])
+        occs = feature_occurrences.get(feat)
+        if not occs:
+            continue
+        per_occ = feat_contrib / len(occs)
+        for tok_indices in occs:
+            per_tok = per_occ / len(tok_indices)
+            for ti in tok_indices:
+                word_weights[ti] += per_tok
+
+    explanations: list[TokenExplanation] = []
+    for i, (_, s, e) in enumerate(token_spans):
+        w = float(word_weights[i])
+        if w != 0.0:
+            explanations.append(
+                TokenExplanation(
+                    token=cleaned_text[s:e],
+                    weight=round(w, 8),
+                    start=s,
+                    end=e,
+                )
+            )
+
+    explanations.sort(key=lambda x: abs(x.weight), reverse=True)
+    return dec_prob, decision_score, explanations
 
 
 def _extract_model_token_explanations(pipeline, cleaned_text: str, top_k: int = 8) -> list[TokenExplanation]:
     """
-    Extract token weights directly from the fitted TF-IDF + Linear model pipeline.
-    Positive weight indicates class 1 (AI / Deceptive); negative indicates class 0 (Human / Genuine).
+    Extract token weights directly from a legacy TF-IDF + Linear model pipeline
+    with non-overlapping character offsets into cleaned_text.
     """
     try:
         tfidf = pipeline.named_steps["tfidf"]
@@ -260,18 +375,25 @@ def _extract_model_token_explanations(pipeline, cleaned_text: str, top_k: int = 
             return []
 
         vocab = tfidf.vocabulary_
-        words = re.findall(r"\b\w+\b", cleaned_text.lower())
         seen = set()
         explanations = []
 
-        for w in words:
+        for m in _WORD_TOKEN_REGEX.finditer(cleaned_text):
+            w = m.group(0).lower()
             if w in seen or len(w) < 2:
                 continue
             seen.add(w)
             if w in vocab:
                 idx = vocab[w]
                 weight = float(coefs[idx])
-                explanations.append(TokenExplanation(token=w, weight=round(weight, 3)))
+                explanations.append(
+                    TokenExplanation(
+                        token=cleaned_text[m.start() : m.end()],
+                        weight=round(weight, 4),
+                        start=m.start(),
+                        end=m.end(),
+                    )
+                )
 
         explanations.sort(key=lambda x: abs(x.weight), reverse=True)
         return explanations[:top_k]
@@ -280,19 +402,18 @@ def _extract_model_token_explanations(pipeline, cleaned_text: str, top_k: int = 
 
 
 def _extract_stub_token_weights(
-    tokens: list[str],
+    cleaned_text: str,
     task: Literal["authorship", "deception"],
     text_seed: int,
 ) -> list[TokenExplanation]:
     """
-    Generate deterministic token attribution weights for stub mode.
-    Positive weight pushes towards AI / deceptive.
-    Negative weight pushes towards human / genuine.
+    Generate deterministic token attribution weights for stub mode with offsets into cleaned_text.
     """
     explanations: list[TokenExplanation] = []
     seen = set()
 
-    for raw_word in tokens:
+    for m in re.finditer(r"[a-zA-Z]+", cleaned_text):
+        raw_word = m.group(0)
         word = raw_word.lower()
         if word in seen or len(word) < 3:
             continue
@@ -302,7 +423,7 @@ def _extract_stub_token_weights(
             hashlib.sha256(f"{word}:{task}:{text_seed}".encode("utf-8")).digest()[:4],
             "big",
         )
-        pseudo_random_weight = ((token_hash % 1000) - 500) / 1000.0  # [-0.5, 0.5]
+        pseudo_random_weight = ((token_hash % 1000) - 500) / 1000.0
 
         if task == "authorship":
             if word in AI_INDICATORS:
@@ -319,7 +440,14 @@ def _extract_stub_token_weights(
             else:
                 weight = pseudo_random_weight
 
-        explanations.append(TokenExplanation(token=raw_word, weight=round(weight, 3)))
+        explanations.append(
+            TokenExplanation(
+                token=raw_word,
+                weight=round(weight, 4),
+                start=m.start(),
+                end=m.end(),
+            )
+        )
 
     explanations.sort(key=lambda x: abs(x.weight), reverse=True)
     return explanations[:8]
@@ -337,9 +465,8 @@ def _build_warnings(ai_probability: float, prefix_warnings: list[str] | None = N
 def analyze_review(text: str) -> AnalyzeResponse:
     """
     Analyze input review text across both Authorship and Deception dimensions.
-    Returns probabilities, labels, combined verdict, and token-level explanations.
+    Returns cleaned_text, probabilities, labels, combined verdict, and offset-aligned explanations.
     """
-    # 1. Clean input text using shared cleaning pipeline
     cleaned_text = clean_text(text)
     mode = detect_runtime_mode()
 
@@ -347,9 +474,8 @@ def analyze_review(text: str) -> AnalyzeResponse:
         tokenizer, auth_model, dec_model = get_hybrid_models()
         if tokenizer is not None and auth_model is not None and dec_model is not None:
             ai_prob, auth_attr_tuples, _granularity = _cached_authorship_inference(cleaned_text)
-            masked_text = mask_entities(cleaned_text)
             dec_prob, _dec_score, dec_tokens = compute_linear_deception_attribution(
-                dec_model, masked_text, top_k=8
+                dec_model, cleaned_text
             )
 
             ai_probability = round(min(max(ai_prob, 0.0), 1.0), 3)
@@ -363,9 +489,13 @@ def analyze_review(text: str) -> AnalyzeResponse:
             )
 
             verdict = combine_predictions(authorship_label, deception_label)
-            auth_tokens = [TokenExplanation(token=t, weight=w) for t, w in auth_attr_tuples]
+            auth_tokens = [
+                TokenExplanation(token=t, weight=w, start=s, end=e)
+                for t, w, s, e in auth_attr_tuples
+            ]
 
             return AnalyzeResponse(
+                cleaned_text=cleaned_text,
                 authorship=AuthorshipResult(
                     ai_probability=ai_probability,
                     label=authorship_label,
@@ -393,12 +523,8 @@ def analyze_review(text: str) -> AnalyzeResponse:
             ai_probability = round(min(max(ai_prob, 0.0), 1.0), 3)
             deceptive_probability = round(min(max(dec_prob, 0.0), 1.0), 3)
 
-            authorship_label: Literal["human", "ai"] = (
-                "ai" if ai_probability >= settings.AUTHORSHIP_THRESHOLD else "human"
-            )
-            deception_label: Literal["genuine", "deceptive"] = (
-                "deceptive" if deceptive_probability >= settings.DECEPTION_THRESHOLD else "genuine"
-            )
+            authorship_label = "ai" if ai_probability >= settings.AUTHORSHIP_THRESHOLD else "human"
+            deception_label = "deceptive" if deceptive_probability >= settings.DECEPTION_THRESHOLD else "genuine"
 
             verdict = combine_predictions(authorship_label, deception_label)
 
@@ -406,6 +532,7 @@ def analyze_review(text: str) -> AnalyzeResponse:
             dec_tokens = _extract_model_token_explanations(dec_model, cleaned_text)
 
             return AnalyzeResponse(
+                cleaned_text=cleaned_text,
                 authorship=AuthorshipResult(
                     ai_probability=ai_probability,
                     label=authorship_label,
@@ -446,11 +573,11 @@ def analyze_review(text: str) -> AnalyzeResponse:
 
     verdict = combine_predictions(authorship_label, deception_label)
 
-    words = re.findall(r"[a-zA-Z]+", cleaned_text)
-    authorship_tokens = _extract_stub_token_weights(words, "authorship", seed_val)
-    deception_tokens = _extract_stub_token_weights(words, "deception", seed_val)
+    authorship_tokens = _extract_stub_token_weights(cleaned_text, "authorship", seed_val)
+    deception_tokens = _extract_stub_token_weights(cleaned_text, "deception", seed_val)
 
     return AnalyzeResponse(
+        cleaned_text=cleaned_text,
         authorship=AuthorshipResult(
             ai_probability=ai_probability,
             label=authorship_label,

@@ -124,26 +124,51 @@ def test_deception_linear_attribution_parity_and_sign():
         "My husband and I stayed at the Conrad Chicago and it was pure luxury and perfection! "
         "Every single detail was flawless, from the lobby to our spacious suite."
     )
-    masked = mask_entities(clean_text(sample))
+    cleaned = clean_text(sample)
+    masked = mask_entities(cleaned)
     X = tfidf.transform([masked])
     expected_decision = float(clf.decision_function(X)[0])
 
-    # Full additive sum across all active TF-IDF features + intercept
-    coefs = clf.coef_.ravel()
-    row = X.tocoo()
-    reconstructed = float(sum(val * coefs[idx] for idx, val in zip(row.col, row.data)) + clf.intercept_[0])
-    assert abs(reconstructed - expected_decision) < 1e-5
-
-    dec_prob, dec_score, top_tokens = compute_linear_deception_attribution(pipeline, masked, top_k=8)
+    dec_prob, dec_score, word_spans = compute_linear_deception_attribution(pipeline, cleaned)
     assert abs(dec_score - expected_decision) < 1e-5
     assert 0.0 <= dec_prob <= 1.0
-    assert len(top_tokens) > 0
-    # Positive weight pushes toward deceptive; negative toward genuine
-    for tok in top_tokens:
-        idx = tfidf.vocabulary_[tok.token]
-        expected_sign = 1 if (X[0, idx] * coefs[idx]) >= 0 else -1
-        actual_sign = 1 if tok.weight >= 0 else -1
-        assert actual_sign == expected_sign
+    assert len(word_spans) > 0
+
+    # Sum of equally-split word-span contributions + intercept == decision_score within 1e-5
+    total_reconstructed = sum(s.weight for s in word_spans) + float(clf.intercept_[0])
+    assert abs(total_reconstructed - expected_decision) < 1e-5
+
+    # Verify non-overlapping offsets into cleaned_text
+    sorted_spans = sorted(word_spans, key=lambda s: s.start)
+    for idx_s, s in enumerate(sorted_spans):
+        assert 0 <= s.start < s.end <= len(cleaned)
+        assert cleaned[s.start : s.end] == s.token
+        if idx_s > 0:
+            assert sorted_spans[idx_s - 1].end <= s.start
+
+
+def test_analyze_offsets_non_overlapping():
+    """Verify /analyze returns cleaned_text and non-overlapping start/end offsets for both axes."""
+    for sample in [
+        "Great hotel stay! Clean room, helpful staff, and quiet nights near the park.",
+        (
+            "I caught a portion of this movie on TV and it made me curious. I found some time to kill and watched. "
+            "I was pleasantly surprised to find a good story, good acting, and a bit of a surprise twist towards the end. "
+            "There were some major production/ storyboard/ screenplay errors. Overall a good film, just a couple of portions felt unfinished."
+        ),
+    ]:
+        res = client.post("/analyze", json={"text": sample})
+        assert res.status_code == 200
+        data = res.json()
+        ct = data["cleaned_text"]
+        assert ct == clean_text(sample)
+        for axis in ("authorship", "deception"):
+            spans = sorted(data["explanations"][axis], key=lambda x: x["start"])
+            for i, sp in enumerate(spans):
+                assert 0 <= sp["start"] < sp["end"] <= len(ct)
+                assert ct[sp["start"] : sp["end"]] == sp["token"]
+                if i > 0:
+                    assert spans[i - 1]["end"] <= sp["start"]
 
 
 def test_length_based_occlusion_routing():
