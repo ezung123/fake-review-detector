@@ -10,7 +10,7 @@ import {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
-const SAMPLE_REVIEWS = [
+const SAMPLE_REVIEWS: { label: string; tag?: string; text: string }[] = [
   {
     label: "Example from held-out test data: Salminen (Human)",
     text: "I caught a portion of this movie on TV and it made me curious. I found some time to kill and watched. I was pleasantly surprised to find a good story, good acting, and a bit of a surprise twist towards the end. There were some major production/ storyboard/ screenplay errors. Like when the units go to the field and the whole thing is cut short, it was a surprise, but the execution was forced and it seemed like a story rip-off. That part of the story/ screenplay cheapened the whole film and left me feeling empty, like something was missing. Overall a good film, just a couple of portions felt unfinished.",
@@ -24,11 +24,13 @@ const SAMPLE_REVIEWS = [
     text: "\"For lovers of old Hollywood and biopics alike, The Aviator is sure to be a treat. Director Martin Scorsese expertly captures the glamour and decadence of 1930s Tinseltown while also delving into the troubled mind of legendary filmmaker Howard Hughes. Leonardo DiCaprio gives another fantastic performance as both actor and producer in this stunning portrayal of one of cinema's most enigmatic figures.\"",
   },
   {
-    label: "Example from held-out test data: Ott (Truthful)",
+    label: "Ott: held out for the authorship model, but part of the deception model's training data (deception score is optimistic)",
+    tag: "Ott · Truthful",
     text: "This is a wonderful hotel with all the amenities. Everyone was helpful. The breakfast buffet was wonderful. The bed was 'just like home'. We would definitely stay again. A nice touch was the water bottles left in our car for us to enjoy on our way home. It was little touches like this that make this hotel one of the best.",
   },
   {
-    label: "Example from held-out test data: Ott (Deceptive)",
+    label: "Ott: held out for the authorship model, but part of the deception model's training data (deception score is optimistic)",
+    tag: "Ott · Deceptive",
     text: "The Hyatt Regency Chicago is one of the most beautiful hotels that I have ever stayed at. I stayed there for 3 days and two nights. My room had an amazing view and was clean and furnished beautifully. The staff was very kind and very helpful. The concierge staff was kind and helped me to find enjoyable things to do in Chicago. Overall, A beautiful hotel in a beautiful city.",
   },
 ];
@@ -60,6 +62,10 @@ const VERDICT_DETAILS: Record<
 };
 
 const AI_DECEPTION_WARNING = "Deception score not validated for AI-written text";
+
+function isNearThreshold(prob: number): boolean {
+  return prob >= 0.4 && prob <= 0.6;
+}
 
 function formatWeight(weight: number): string {
   if (Object.is(weight, -0) || weight === 0) return "0.0000";
@@ -339,6 +345,11 @@ export default function HomePage() {
                       : "bg-[#191A17] border-[#2A2C27] hover:border-[#8C8C86]"
                   }`}
                 >
+                  {sample.tag && (
+                    <div className="font-mono text-[11px] text-[#E2A03F] mb-1">
+                      {sample.tag}
+                    </div>
+                  )}
                   <div className="text-xs font-semibold text-[#F3F2EE] mb-1">
                     {sample.label}
                   </div>
@@ -552,6 +563,11 @@ export default function HomePage() {
                     <span>0.50</span>
                     <span>1.00 AI</span>
                   </div>
+                  {isNearThreshold(analysis.authorship.ai_probability) && (
+                    <p className="text-xs text-[#8C8C86] pt-1">
+                      Close to threshold: treat as inconclusive
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -608,6 +624,11 @@ export default function HomePage() {
                     <span>0.50</span>
                     <span>1.00 Deceptive</span>
                   </div>
+                  {isNearThreshold(analysis.deception.deceptive_probability) && (
+                    <p className="text-xs text-[#8C8C86] pt-1">
+                      Close to threshold: treat as inconclusive
+                    </p>
+                  )}
                 </div>
 
                 {/* Tiered Conditional Warning inside Deception Card */}
