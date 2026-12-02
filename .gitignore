@@ -57,6 +57,7 @@ web/.env.*.local
 ml/reports/*.png
 ml/reports/*.pdf
 ml/reports/.matplotlib/
+ml/reports/screenshots/
 ml/checkpoints/
 
 # IDE & OS
