@@ -5,8 +5,8 @@ export type VerdictType = "genuine_human" | "deceptive_human" | "ai_genuine" | "
 export interface TokenExplanation {
   token: string;
   weight: number;
-  start: number;
-  end: number;
+  start?: number | null;
+  end?: number | null;
 }
 
 export interface Explanations {
@@ -15,7 +15,7 @@ export interface Explanations {
 }
 
 export interface AnalyzeResponse {
-  cleaned_text?: string;
+  cleaned_text?: string | null;
   authorship: {
     ai_probability: number;
     label: AuthorshipLabel;

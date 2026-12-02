@@ -163,7 +163,7 @@ export default function HomePage() {
 
     const validSpans = spans
       .filter(
-        (s) =>
+        (s): s is TokenExplanation & { start: number; end: number } =>
           typeof s.start === "number" &&
           typeof s.end === "number" &&
           s.start >= 0 &&
