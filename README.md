@@ -87,25 +87,35 @@ Open a PowerShell terminal at the repository root:
 ```powershell
 cd C:\fake-review-detector
 $env:PYTHONPATH = "C:\fake-review-detector"
+# Optional hardening env vars (defaults shown):
+$env:ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+$env:MODEL_DIR = "C:\fake-review-detector\api\models"
+$env:MAX_TEXT_CHARS = "3000"
+$env:RATE_LIMIT = "20/minute"
 python -m uvicorn api.app.main:app --reload --port 8000 --host 127.0.0.1
 ```
 
-Verify backend health:
+Verify backend health & readiness:
 ```powershell
 curl http://127.0.0.1:8000/health
-# Response when hybrid models are present: {"status":"ok","mode":"hybrid"}
-# Automatic fallback if models are absent:  {"status":"ok","mode":"stub"}
+# {"status":"ok","mode":"hybrid"}
+curl http://127.0.0.1:8000/ready
+# {"ready":true,"mode":"hybrid"} (returns 503 while loading)
+curl http://127.0.0.1:8000/version
+# {"git_commit":"...","models":{...}}
 ```
 
 ---
 
 ### Step B: Start the Next.js 15 Web Frontend
 
-Open a second PowerShell terminal:
+Open a second PowerShell terminal (see `web/.env.example`):
 
 ```powershell
 cd C:\fake-review-detector\web
 npm install
+# Optional: override API target in production (defaults to /api rewrite to 127.0.0.1:8000)
+# $env:NEXT_PUBLIC_API_URL = "http://127.0.0.1:8000"
 npm run dev
 ```
 
@@ -125,6 +135,21 @@ npm run build
 cd C:\fake-review-detector
 $env:PYTHONPATH = "C:\fake-review-detector"
 python -m pytest api/tests/ -v
+```
+
+---
+
+### Step D: Docker Container (Backend API)
+
+Build and run the containerized FastAPI backend (`api/Dockerfile`, non-root `appuser`, CPU-only PyTorch):
+
+```powershell
+$GIT_SHA = (git rev-parse --short HEAD)
+docker build -f api/Dockerfile --build-arg GIT_COMMIT=$GIT_SHA -t fake-review-api:latest .
+docker run -d --name fake-review-smoke -p 8080:8080 -e PORT=8080 fake-review-api:latest
+curl http://127.0.0.1:8080/ready
+curl http://127.0.0.1:8080/version
+docker rm -f fake-review-smoke
 ```
 
 ---
@@ -163,6 +188,12 @@ See [ml/reports/RESULTS.md](ml/reports/RESULTS.md) for the complete consolidated
 
 ### `GET /health`
 Returns system status and active inference mode (`"hybrid"`, `"classical"`, `"transformer"`, or `"stub"`).
+
+### `GET /ready`
+Returns HTTP `200` `{"ready": true, "mode": "<hybrid|stub>"}` only after startup model initialization completes, or HTTP `503` `{"ready": false, "mode": "loading"}` while loading.
+
+### `GET /version`
+Returns `{"git_commit": "<short-sha>", "models": {"<relative-path>": "<sha256-hex>"}}` for all model artifacts in `MODEL_DIR`.
 
 ### `POST /analyze`
 **Request Body:**
@@ -204,3 +235,19 @@ Returns system status and active inference mode (`"hybrid"`, `"classical"`, `"tr
 }
 ```
 When `authorship.ai_probability >= 0.5`, a third warning is appended: `"Deception score not validated for AI-written text"`.
+
+---
+
+## 6. Environment Variables & Verification Notes
+
+### Environment Variables
+- `ALLOWED_ORIGINS`: Comma-separated CORS origins (default: `http://localhost:3000,http://127.0.0.1:3000`)
+- `MODEL_DIR`: Path to model artifacts (default: `api/models`)
+- `MAX_TEXT_CHARS`: Maximum review character length (default: `3000`)
+- `RATE_LIMIT`: Per-IP sliding-window limit on `POST /analyze` (default: `20/minute`)
+- `INFERENCE_TIMEOUT_SECONDS`: Backend inference timeout in seconds (default: `60.0`)
+- `NEXT_PUBLIC_API_URL`: Frontend API base URL override (default: `/api` rewrite to `http://127.0.0.1:8000`; see `web/.env.example`)
+
+### Items Not Verified in This Environment
+- **Docker build & container smoke test (`api/Dockerfile`)**: Docker Desktop CLI (`29.9.3`) is installed, but the Docker Desktop Linux Engine daemon was not running, so `docker build` / `docker run` could not be executed here.
+- **Optional ONNX INT8 export & quantization benchmark**: `onnx` is not installed in the Python environments, so the PyTorch DistilBERT authorship model (`api/models/authorship_distilbert_v2/`) was retained without installing new system-wide packages.

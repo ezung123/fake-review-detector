@@ -9,6 +9,7 @@ import {
 } from "../types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
+const ANALYZE_TIMEOUT_MS = 65_000;
 
 const SAMPLE_REVIEWS: { label: string; tag?: string; text: string }[] = [
   {
@@ -127,25 +128,46 @@ export default function HomePage() {
     setIsLoading(true);
     setError(null);
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ANALYZE_TIMEOUT_MS);
+
     try {
       const response = await fetch(`${API_BASE_URL}/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: reviewText }),
+        signal: controller.signal,
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || `Server responded with error ${response.status}`);
+        const detail = typeof errorData?.detail === "string" ? errorData.detail : "";
+        if (response.status === 429) {
+          throw new Error(detail || "Rate limit exceeded. Please wait a minute before trying again.");
+        }
+        if (response.status === 504) {
+          throw new Error(detail || "Analysis timed out on the server after 60 seconds. Please retry.");
+        }
+        if (response.status === 422) {
+          throw new Error(detail || "Invalid review length. Text must be between 20 and 3000 characters.");
+        }
+        throw new Error(detail || `Server error (HTTP ${response.status}). Please try again.`);
       }
 
       const data: AnalyzeResponse = await response.json();
       setAnalysis(data);
       setServerMode(data.model_info.mode);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to connect to the backend API.";
-      setError(message);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError("Request timed out after 65 seconds. The model may still be warming up—please try again.");
+      } else if (err instanceof TypeError) {
+        setError("Backend unavailable. Check that the FastAPI server is running and reachable.");
+      } else {
+        const message = err instanceof Error ? err.message : "Backend unavailable. Failed to connect to the API.";
+        setError(message);
+      }
     } finally {
+      clearTimeout(timer);
       setIsLoading(false);
     }
   }
@@ -388,6 +410,11 @@ export default function HomePage() {
             placeholder="Paste a hotel, product, or movie review (20 to 3000 characters)..."
             className="w-full bg-[#10110F] border border-[#2A2C27] focus:border-[#E2A03F] focus:outline-none focus:ring-1 focus:ring-[#E2A03F] rounded-md p-4 text-sm text-[#F3F2EE] placeholder-[#8C8C86] leading-relaxed resize-y"
           />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8C8C86]">
+            <span>Text you paste is analyzed and not stored.</span>
+            <span>First request after idle can take up to 30 seconds while the model loads</span>
+          </div>
 
           {(isTooShort || isTooLong) && (
             <p className="text-xs text-[#D96B52]">
@@ -774,8 +801,15 @@ export default function HomePage() {
         )}
       </main>
 
-      <footer className="border-t border-[#2A2C27] py-4 px-4 text-center text-xs text-[#8C8C86]">
-        Authorship and Deception are preserved as independent orthogonal outputs.
+      <footer className="border-t border-[#2A2C27] py-4 px-4 text-center text-xs text-[#8C8C86] flex flex-wrap items-center justify-center gap-3">
+        <span>Authorship and Deception are preserved as independent orthogonal outputs.</span>
+        <span>·</span>
+        <a
+          href="mailto:?subject=Fake%20Review%20Detector%20-%20Problem%20Report"
+          className="text-[#A3A39E] hover:text-[#F3F2EE] underline underline-offset-2"
+        >
+          Report a problem
+        </a>
       </footer>
     </div>
   );
