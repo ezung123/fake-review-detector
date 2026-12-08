@@ -1,4 +1,7 @@
+import json
+import logging
 from pathlib import Path
+import time
 from unittest.mock import patch
 
 import joblib
@@ -6,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.app.config import settings
-from api.app.main import app
+from api.app.main import app, rate_limiter
 from api.app.services.analyzer import (
     AI_DECEPTION_WARNING,
     REQUIRED_WARNINGS,
@@ -17,6 +20,16 @@ from api.app.services.analyzer import (
 from api.app.services.combiner import VERDICT_DISPLAY_TEXT, combine_predictions
 from ml.src.data.cleaning import clean_text
 from ml.src.eval_deception_masking import mask_entities
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _lifespan_client():
+    """Ensure FastAPI lifespan runs so startup models and readiness are initialized."""
+    rate_limiter.reset()
+    with TestClient(app) as tc:
+        globals()["client"] = tc
+        yield tc
+
 
 client = TestClient(app)
 
@@ -225,3 +238,106 @@ def test_analyze_cleaning():
     assert data["authorship"]["label"] in ["human", "ai"]
     for w in REQUIRED_WARNINGS:
         assert w in data["warnings"]
+
+
+def test_ready_endpoint_and_503_when_not_ready():
+    """Verify /ready returns 200 after startup and 503 when models_ready is False."""
+    res_ok = client.get("/ready")
+    assert res_ok.status_code == 200
+    body_ok = res_ok.json()
+    assert body_ok["ready"] is True
+    assert body_ok["mode"] in ["hybrid", "stub", "classical", "transformer"]
+
+    orig_ready = app.state.models_ready
+    try:
+        app.state.models_ready = False
+        res_503 = client.get("/ready")
+        assert res_503.status_code == 503
+        assert res_503.json() == {"ready": False, "mode": "loading"}
+    finally:
+        app.state.models_ready = orig_ready
+
+
+def test_version_endpoint():
+    """Verify /version returns git_commit and valid 64-char hex SHA-256 digests."""
+    res = client.get("/version")
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data["git_commit"], str) and len(data["git_commit"]) > 0
+    assert isinstance(data["models"], dict) and len(data["models"]) > 0
+    for name, digest in data["models"].items():
+        assert isinstance(name, str)
+        assert len(digest) == 64
+        assert all(c in "0123456789abcdef" for c in digest)
+
+
+def test_rate_limiting_429():
+    """Verify per-IP rate limiting returns HTTP 429 once RATE_LIMIT is exceeded."""
+    rate_limiter.reset()
+    sample = "We stayed two nights at this hotel and the room was clean and quiet."
+    try:
+        with patch.object(settings, "RATE_LIMIT", "2/minute"):
+            r1 = client.post("/analyze", json={"text": sample})
+            r2 = client.post("/analyze", json={"text": sample})
+            r3 = client.post("/analyze", json={"text": sample})
+            assert r1.status_code == 200
+            assert r2.status_code == 200
+            assert r3.status_code == 429
+            assert "rate limit" in r3.json()["detail"].lower()
+    finally:
+        rate_limiter.reset()
+
+
+def test_inference_timeout_504():
+    """Verify inference exceeding timeout returns HTTP 504 with a clear error message."""
+    rate_limiter.reset()
+    sample = "We stayed two nights at this hotel and the room was clean and quiet."
+
+    def slow_analyze(_text: str):
+        time.sleep(0.25)
+        raise RuntimeError("Should have timed out before returning")
+
+    with (
+        patch.object(settings, "INFERENCE_TIMEOUT_SECONDS", 0.05),
+        patch("api.app.main.analyze_review", side_effect=slow_analyze),
+    ):
+        res = client.post("/analyze", json={"text": sample})
+        assert res.status_code == 504
+        assert res.json()["detail"] == "Analysis timed out after 60 seconds"
+
+
+def test_log_safety_no_review_text_logged(caplog):
+    """Verify structured logs emit metadata only and never log review text or substrings."""
+    rate_limiter.reset()
+    sentinel = "UNIQUE_SENTINEL_REVIEW_TEXT_98765"
+    sample = f"{sentinel} stayed at the hotel and loved the quiet room and breakfast."
+
+    with caplog.at_level(logging.INFO, logger="api.access"):
+        caplog.clear()
+        res = client.post("/analyze", json={"text": sample})
+        assert res.status_code == 200
+
+    access_records = [r for r in caplog.records if r.name == "api.access"]
+    assert len(access_records) >= 1
+    payload = json.loads(access_records[-1].getMessage())
+    assert set(payload.keys()) == {
+        "request_id",
+        "latency_ms",
+        "mode",
+        "text_length",
+        "method",
+        "path",
+        "status_code",
+    }
+    assert payload["text_length"] == len(sample)
+    assert payload["method"] == "POST"
+    assert payload["path"] == "/analyze"
+    assert payload["status_code"] == 200
+
+    # Fail if any captured log record contains the sentinel or any 10-char substring of it
+    substrings = [sentinel[i : i + 10] for i in range(len(sentinel) - 9)]
+    for rec in caplog.records:
+        msg = rec.getMessage()
+        assert sentinel not in msg
+        for sub in substrings:
+            assert sub not in msg

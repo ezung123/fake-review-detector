@@ -7,6 +7,16 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     mode: Literal["stub", "classical", "transformer", "hybrid"]
 
+class ReadyResponse(BaseModel):
+    """Readiness probe endpoint response schema."""
+    ready: bool
+    mode: str
+
+class VersionResponse(BaseModel):
+    """Build and model artifact digest endpoint response schema."""
+    git_commit: str
+    models: dict[str, str]
+
 class AnalyzeRequest(BaseModel):
     """Analyze endpoint request payload with strict length validation."""
     text: str = Field(
