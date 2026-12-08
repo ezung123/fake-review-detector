@@ -1,0 +1,16 @@
+data/
+notebooks/
+ml/notebooks/
+ml/reports/screenshots/
+.venv/
+.venv-gpu/
+.hf_cache/
+web/node_modules/
+web/.next/
+.git/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
