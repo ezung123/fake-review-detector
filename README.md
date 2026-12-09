@@ -248,6 +248,6 @@ When `authorship.ai_probability >= 0.5`, a third warning is appended: `"Deceptio
 - `INFERENCE_TIMEOUT_SECONDS`: Backend inference timeout in seconds (default: `60.0`)
 - `NEXT_PUBLIC_API_URL`: Frontend API base URL override (default: `/api` rewrite to `http://127.0.0.1:8000`; see `web/.env.example`)
 
-### Items Not Verified in This Environment
-- **Docker build & container smoke test (`api/Dockerfile`)**: Docker Desktop CLI (`29.9.3`) is installed, but the Docker Desktop Linux Engine daemon was not running, so `docker build` / `docker run` could not be executed here.
-- **Optional ONNX INT8 export & quantization benchmark**: `onnx` is not installed in the Python environments, so the PyTorch DistilBERT authorship model (`api/models/authorship_distilbert_v2/`) was retained without installing new system-wide packages.
+### Verified Container & Quantization Gate Results
+- **Docker Container (`api/Dockerfile`, `fake-review-api:latest`)**: Built and smoke-tested (`5.21GB` disk usage / `1.94GB` content size); verified non-root `appuser`, `GET /health`, `GET /ready`, `GET /version`, and `POST /analyze` returning `hybrid` mode with `cleaned_text` and non-overlapping `start`/`end` offsets.
+- **ONNX INT8 Export & Evaluation Gate (`ml/src/benchmark_authorship_onnx_int8.py`, `ml/reports/onnx_int8_benchmark_v2.json`)**: Exported FP32 (`255.54 MB`) and quantized INT8 (`64.25 MB`). **Kept PyTorch** (`decision: "keep_pytorch"`): although INT8 reduced single-review CPU latency (`0.9583s -> 0.0926s`), RAID Test Macro F1 dropped by **`-0.0136`** (`0.8833 -> 0.8697`), exceeding the `<= 0.005` adoption gate threshold (`max |P_onnx - P_torch| = 0.9479`).

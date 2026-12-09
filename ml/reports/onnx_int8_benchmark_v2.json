@@ -1,0 +1,92 @@
+{
+  "timestamp": "2026-12-09T22:21:47.536819",
+  "model_dir": "C:\\fake-review-detector\\api\\models\\authorship_distilbert_v2",
+  "onnx_fp32_size_mb": 255.54,
+  "onnx_int8_size_mb": 64.25,
+  "pytorch": {
+    "cold_load_sec": 0.4,
+    "uncached_150w_latency_sec": 0.9583,
+    "peak_rss_mb": 883.09,
+    "metrics": {
+      "test_salminen": {
+        "n": 4041,
+        "accuracy": 0.9767384310814154,
+        "macro_f1": 0.9767327758813826,
+        "roc_auc": 0.9981711818828939,
+        "human_f1": 0.9763700351935646,
+        "ai_f1": 0.9770955165692008,
+        "ai_recall": 0.9930658741951461,
+        "ai_precision": 0.9616306954436451
+      },
+      "test_raid": {
+        "n": 297,
+        "accuracy": 0.9023569023569024,
+        "macro_f1": 0.883306913791001,
+        "roc_auc": 0.9643564356435643,
+        "human_f1": 0.8361581920903954,
+        "ai_f1": 0.9304556354916067,
+        "ai_recall": 0.9603960396039604,
+        "ai_precision": 0.9023255813953488
+      },
+      "synthetic_hotel_ai": {
+        "n": 200,
+        "ai_recall_pct": 0.0,
+        "predicted_ai_count": 0,
+        "mean_prob_ai": 0.0009220450301654637
+      },
+      "synthetic_hotel_plain": {
+        "n": 100,
+        "ai_recall_pct": 2.0,
+        "predicted_ai_count": 2,
+        "mean_prob_ai": 0.028192734345793724
+      }
+    }
+  },
+  "onnx_int8": {
+    "cold_load_sec": 0.887,
+    "uncached_150w_latency_sec": 0.0926,
+    "peak_rss_mb": 875.61,
+    "metrics": {
+      "test_salminen": {
+        "n": 4041,
+        "accuracy": 0.9750061865874784,
+        "macro_f1": 0.9749978023432075,
+        "roc_auc": 0.9980640150028733,
+        "human_f1": 0.9745399546256617,
+        "ai_f1": 0.9754556500607533,
+        "ai_recall": 0.9940564635958395,
+        "ai_precision": 0.9575381679389313
+      },
+      "test_raid": {
+        "n": 297,
+        "accuracy": 0.8888888888888888,
+        "macro_f1": 0.8696900801723106,
+        "roc_auc": 0.9585721730067743,
+        "human_f1": 0.819672131147541,
+        "ai_f1": 0.9197080291970803,
+        "ai_recall": 0.9356435643564357,
+        "ai_precision": 0.9043062200956937
+      },
+      "synthetic_hotel_ai": {
+        "n": 200,
+        "ai_recall_pct": 0.0,
+        "predicted_ai_count": 0,
+        "mean_prob_ai": 0.0022380915470421314
+      },
+      "synthetic_hotel_plain": {
+        "n": 100,
+        "ai_recall_pct": 5.0,
+        "predicted_ai_count": 5,
+        "mean_prob_ai": 0.051304277032613754
+      }
+    }
+  },
+  "comparison": {
+    "delta_salminen_macro_f1": -0.001735,
+    "delta_raid_macro_f1": -0.013617,
+    "max_abs_prob_diff": 0.947933,
+    "adoption_gate_threshold": 0.005,
+    "adopted": false,
+    "decision": "keep_pytorch"
+  }
+}
