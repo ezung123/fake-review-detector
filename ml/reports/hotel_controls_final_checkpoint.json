@@ -1,0 +1,100 @@
+{
+  "timestamp": "2026-12-20T08:48:30.814235",
+  "model_dir": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\api\\models\\authorship_distilbert_v2",
+  "device": "cuda",
+  "cleaning_applied": true,
+  "max_length": 256,
+  "threshold": 0.5,
+  "note": "Both CSVs are newly generated evaluation-only controls, distinct from the earlier missing data/processed/synthetic_hotel_ai.csv and data/processed/synthetic_hotel_plain.csv files. Never used for training.",
+  "synthetic_hotel_ai_natural_eval": {
+    "path": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\synthetic_hotel_ai_natural_eval.csv",
+    "row_count": 100,
+    "nan_counts": {
+      "id": 0,
+      "text": 0,
+      "sentiment": 0,
+      "authorship_label": 0,
+      "source_dataset": 0,
+      "style": 0
+    },
+    "total_nan_count": 0,
+    "columns": [
+      "id",
+      "text",
+      "sentiment",
+      "authorship_label",
+      "source_dataset",
+      "style"
+    ],
+    "dtypes": {
+      "id": "object",
+      "text": "object",
+      "sentiment": "object",
+      "authorship_label": "object",
+      "source_dataset": "object",
+      "style": "object"
+    },
+    "overall": {
+      "n": 100,
+      "predicted_ai_count": 0,
+      "ai_recall_pct": 0.0,
+      "mean_prob_ai": 0.00301461206516251,
+      "median_prob_ai": 0.0010855727014131844,
+      "min_prob_ai": 0.0006736051291227341,
+      "max_prob_ai": 0.08335812389850616
+    },
+    "positive": {
+      "n": 50,
+      "predicted_ai_count": 0,
+      "ai_recall_pct": 0.0,
+      "mean_prob_ai": 0.0010761678381823003,
+      "median_prob_ai": 0.0009305549610871822,
+      "min_prob_ai": 0.0006736051291227341,
+      "max_prob_ai": 0.0027172171976417303
+    },
+    "negative": {
+      "n": 50,
+      "predicted_ai_count": 0,
+      "ai_recall_pct": 0.0,
+      "mean_prob_ai": 0.004953056292142719,
+      "median_prob_ai": 0.0013041215133853257,
+      "min_prob_ai": 0.0007287458865903318,
+      "max_prob_ai": 0.08335812389850616
+    }
+  },
+  "synthetic_hotel_plain_eval": {
+    "path": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\synthetic_hotel_plain_eval.csv",
+    "row_count": 100,
+    "nan_counts": {
+      "id": 0,
+      "text": 0,
+      "authorship_label": 0,
+      "source_dataset": 0,
+      "style": 0
+    },
+    "total_nan_count": 0,
+    "columns": [
+      "id",
+      "text",
+      "authorship_label",
+      "source_dataset",
+      "style"
+    ],
+    "dtypes": {
+      "id": "object",
+      "text": "object",
+      "authorship_label": "object",
+      "source_dataset": "object",
+      "style": "object"
+    },
+    "overall": {
+      "n": 100,
+      "predicted_ai_count": 0,
+      "ai_recall_pct": 0.0,
+      "mean_prob_ai": 0.00476856563007459,
+      "median_prob_ai": 0.0011105274315923452,
+      "min_prob_ai": 0.0007408998208120465,
+      "max_prob_ai": 0.18717746436595917
+    }
+  }
+}

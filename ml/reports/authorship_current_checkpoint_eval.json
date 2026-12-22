@@ -1,0 +1,102 @@
+{
+  "timestamp": "2026-12-19T23:35:57.908583",
+  "model_dir": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\api\\models\\authorship_distilbert_v2",
+  "device": "cuda",
+  "max_length": 256,
+  "threshold": 0.5,
+  "batch_size": 32,
+  "cleaning_applied": true,
+  "model_config_id2label": {
+    "0": "human",
+    "1": "ai"
+  },
+  "test_salminen": {
+    "n": 4041,
+    "accuracy": 0.977728285077951,
+    "macro_f1": 0.977727978200866,
+    "roc_auc": 0.9974355884184323,
+    "human_class_0": {
+      "precision": 0.9820359281437125,
+      "recall": 0.973293768545994,
+      "f1": 0.977645305514158
+    },
+    "ai_class_1": {
+      "precision": 0.9734904270986745,
+      "recall": 0.9821693907875185,
+      "f1": 0.977810650887574
+    },
+    "confusion_matrix": [
+      [
+        1968,
+        54
+      ],
+      [
+        36,
+        1983
+      ]
+    ]
+  },
+  "test_raid": {
+    "n": 297,
+    "accuracy": 0.898989898989899,
+    "macro_f1": 0.8874772681349767,
+    "roc_auc": 0.9636268890046898,
+    "human_class_0": {
+      "precision": 0.8037383177570093,
+      "recall": 0.9052631578947369,
+      "f1": 0.8514851485148515
+    },
+    "ai_class_1": {
+      "precision": 0.9526315789473684,
+      "recall": 0.8960396039603961,
+      "f1": 0.923469387755102
+    },
+    "confusion_matrix": [
+      [
+        86,
+        9
+      ],
+      [
+        21,
+        181
+      ]
+    ]
+  },
+  "ott_deception_5fold": {
+    "overall": {
+      "n": 1596,
+      "predicted_ai_count": 19,
+      "predicted_ai_pct": 1.1904761904761905,
+      "mean_prob_ai": 0.013533580116927624,
+      "median_prob_ai": 0.0010478189215064049
+    },
+    "truthful_genuine": {
+      "n": 796,
+      "predicted_ai_count": 4,
+      "predicted_ai_pct": 0.5025125628140703,
+      "mean_prob_ai": 0.007149094715714455,
+      "median_prob_ai": 0.0009650635765865445
+    },
+    "deceptive": {
+      "n": 800,
+      "predicted_ai_count": 15,
+      "predicted_ai_pct": 1.875,
+      "mean_prob_ai": 0.019886143505573273,
+      "median_prob_ai": 0.0011362426448613405
+    }
+  },
+  "hotel_controls": {
+    "synthetic_hotel_ai": {
+      "status": "missing_on_disk",
+      "path": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\synthetic_hotel_ai.csv"
+    },
+    "synthetic_hotel_plain": {
+      "status": "missing_on_disk",
+      "path": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\synthetic_hotel_plain.csv"
+    },
+    "ai_polished_ott": {
+      "status": "missing_on_disk",
+      "path": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\ai_polished_ott.csv"
+    }
+  }
+}

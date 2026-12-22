@@ -52,13 +52,21 @@ web/.next/
 web/out/
 web/.env.local
 web/.env.*.local
+web/tsconfig.tsbuildinfo
 
 # ML Artifacts & Checkpoints
 ml/reports/*.png
 ml/reports/*.pdf
+ml/reports/figures/
 ml/reports/.matplotlib/
 ml/reports/screenshots/
 ml/checkpoints/
+
+# Bulky generated report documents & previews
+docs/*.pdf
+docs/*.docx
+docs/*.pptx
+docs/report_assets/
 
 # IDE & OS
 .vscode/
@@ -67,4 +75,5 @@ ml/checkpoints/
 *.swo
 .DS_Store
 Thumbs.db
+~$*
 

@@ -1,0 +1,156 @@
+{
+  "timestamp": "2026-12-19T23:12:11.589470",
+  "dataset": "C:\\Users\\haarish\\.gemini\\antigravity\\scratch\\fake-review-detector\\data\\processed\\ott_deception_5fold.csv",
+  "n": 1596,
+  "seed": 42,
+  "model": "TfidfVectorizer(ngram_range=(1,2), max_features=5000, sublinear_tf=True, min_df=2, token_pattern=r'(?u)\\b\\w+\\b') + LogisticRegression(C=1.0, max_iter=1000, random_state=42)",
+  "entity_terms_count": 30,
+  "entity_terms": [
+    "hard rock",
+    "magnificent mile",
+    "michigan ave",
+    "michigan avenue",
+    "palmer house",
+    "homewood suites",
+    "chicago",
+    "hilton",
+    "hyatt",
+    "omni",
+    "priceline",
+    "expedia",
+    "tripadvisor",
+    "sofitel",
+    "intercontinental",
+    "affinia",
+    "allegro",
+    "amalfi",
+    "ambassador",
+    "conrad",
+    "fairmont",
+    "hardrock",
+    "homewood",
+    "james",
+    "knickerbocker",
+    "monaco",
+    "palmer",
+    "sheraton",
+    "swissotel",
+    "talbott"
+  ],
+  "results": {
+    "unmasked": {
+      "macro_f1_mean": 0.8965494916553276,
+      "macro_f1_std": 0.010318378871710426,
+      "roc_auc_mean": 0.9569174528301888,
+      "roc_auc_std": 0.005493365300025873,
+      "precision_mean": 0.8955585681384143,
+      "precision_std": 0.02528811993067065,
+      "recall_mean": 0.9,
+      "recall_std": 0.020539595906443723,
+      "f1_deceptive_mean": 0.8972737094602726,
+      "f1_deceptive_std": 0.009202272340002132,
+      "pooled_oof_macro_f1": 0.8966132537144674,
+      "pooled_oof_roc_auc": 0.9564038944723618,
+      "pooled_oof_confusion_matrix": [
+        [
+          711,
+          85
+        ],
+        [
+          80,
+          720
+        ]
+      ],
+      "fold_macro_f1": [
+        0.8906239318743348,
+        0.890264877880977,
+        0.8996855345911949,
+        0.8868259224219489,
+        0.9153471915081822
+      ],
+      "fold_roc_auc": [
+        0.9506250000000002,
+        0.9587657232704403,
+        0.9501965408805031,
+        0.962932389937107,
+        0.9620676100628931
+      ]
+    },
+    "entity_masked": {
+      "macro_f1_mean": 0.9003358829260268,
+      "macro_f1_std": 0.011629902568670924,
+      "roc_auc_mean": 0.9558043926886792,
+      "roc_auc_std": 0.0069840059779937725,
+      "precision_mean": 0.9040179868349035,
+      "precision_std": 0.02409058984025697,
+      "recall_mean": 0.8975,
+      "recall_std": 0.01610512340840644,
+      "f1_deceptive_mean": 0.900406878221783,
+      "f1_deceptive_std": 0.010677970456118001,
+      "pooled_oof_macro_f1": 0.9003759007386498,
+      "pooled_oof_roc_auc": 0.9554711055276384,
+      "pooled_oof_confusion_matrix": [
+        [
+          719,
+          77
+        ],
+        [
+          82,
+          718
+        ]
+      ],
+      "fold_macro_f1": [
+        0.8968659354826107,
+        0.9027869255345293,
+        0.890282131661442,
+        0.8901266520365687,
+        0.9216177699149835
+      ],
+      "fold_roc_auc": [
+        0.9480078125000001,
+        0.9561320754716981,
+        0.9481918238993711,
+        0.9609669811320755,
+        0.9657232704402515
+      ]
+    },
+    "names_deleted": {
+      "macro_f1_mean": 0.8834327867096443,
+      "macro_f1_std": 0.005365947967950959,
+      "roc_auc_mean": 0.9499490959119496,
+      "roc_auc_std": 0.008018785849021968,
+      "precision_mean": 0.8850655346755794,
+      "precision_std": 0.012880406766855835,
+      "recall_mean": 0.8825,
+      "recall_std": 0.016007810593582136,
+      "f1_deceptive_mean": 0.8835784309716909,
+      "f1_deceptive_std": 0.005717747683530222,
+      "pooled_oof_macro_f1": 0.8834584636064843,
+      "pooled_oof_roc_auc": 0.949572864321608,
+      "pooled_oof_confusion_matrix": [
+        [
+          704,
+          92
+        ],
+        [
+          94,
+          706
+        ]
+      ],
+      "fold_macro_f1": [
+        0.88125,
+        0.8776996805111821,
+        0.8808672065413947,
+        0.8839395459059756,
+        0.893407500589669
+      ],
+      "fold_roc_auc": [
+        0.94046875,
+        0.9579795597484277,
+        0.9400157232704403,
+        0.9542845911949686,
+        0.956996855345912
+      ]
+    }
+  }
+}
